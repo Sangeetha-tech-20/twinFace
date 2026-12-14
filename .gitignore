@@ -1,0 +1,38 @@
+# OS and IDE
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Java
+.classpath
+.project
+.settings/
+target/
+
+# Node
+node_modules/
+dist/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Private user assets
+uploads/
+private-photos/
+embeddings/
+*.jpg
+*.jpeg
+*.png
+*.webp
+
+# Logs
+*.log
