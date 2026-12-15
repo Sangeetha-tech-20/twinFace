@@ -2,7 +2,7 @@
 
 ## Phase 1: Project Setup & Architecture
 
-Status: Phase 1 completed; local MySQL credential setup pending
+Status: Phase 1 implementation verified; two environment/user actions pending
 
 ### Completed
 
@@ -26,6 +26,10 @@ Status: Phase 1 completed; local MySQL credential setup pending
 - Create a dedicated local database user
 - Configure local database credentials in environment variables
 - Configure MySQL credentials before starting Spring Boot against MySQL
+- Add the GitHub remote repository URL
+
+The MySQL `twinspace_app` login was verified absent or unauthorized for the
+selected local password. Git has no configured remote.
 
 ## Phase 2: Frontend Development
 
