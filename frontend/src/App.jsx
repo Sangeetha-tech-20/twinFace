@@ -1,121 +1,415 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useEffect, useState } from 'react'
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import {
+  ArrowRight, Bell, ChevronDown, Heart, LayoutDashboard, LogOut, Menu,
+  Search, ShieldCheck, Sparkles, Upload, User, Users, X, Brain, ScanFace, Settings,
+} from 'lucide-react'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+const demoMatches = [
+  { id: 1, name: 'Aarav', role: 'Creative explorer', face: 92, character: 81, overall: 85, interests: ['Music', 'Travel', 'Photography'], color: '#bfa1ff' },
+  { id: 2, name: 'Meera', role: 'Book lover', face: 87, character: 89, overall: 88, interests: ['Reading', 'Art', 'Coffee'], color: '#f0a0cf' },
+  { id: 3, name: 'Kiran', role: 'Fitness enthusiast', face: 79, character: 84, overall: 82, interests: ['Fitness', 'Tech', 'Travel'], color: '#77b8ff' },
+]
+
+function Brand({ compact = false }) {
+  return (
+    <NavLink className="brand" to="/" aria-label="TwinSpace home">
+      <span className="brand-mark"><Sparkles size={18} /></span>
+      {!compact && <span>TwinSpace</span>}
+    </NavLink>
+  )
+}
+
+function Button({ children, variant = 'primary', className = '', ...props }) {
+  return <button className={`btn btn-${variant} ${className}`} {...props}>{children}</button>
+}
+
+function Avatar({ name, color = '#9568ff', size = 56, image }) {
+  return image
+    ? <img className="avatar" style={{ width: size, height: size }} src={image} alt={name} />
+    : <div className="avatar avatar-initial" style={{ width: size, height: size, background: `linear-gradient(135deg, ${color}, #7446e8)` }}>{name[0]}</div>
+}
+
+function Navbar() {
+  const [open, setOpen] = useState(false)
+  return (
+    <header className="public-navbar">
+      <Brand />
+      <button className="menu-button" onClick={() => setOpen(!open)} aria-label="Toggle navigation">
+        {open ? <X /> : <Menu />}
+      </button>
+      <nav className={open ? 'nav-links open' : 'nav-links'} aria-label="Main navigation">
+        <a href="#how">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#about">About</a>
+        <NavLink to="/login" className="nav-login">Log in</NavLink>
+        <NavLink to="/register" className="btn btn-primary nav-start">Get started</NavLink>
+      </nav>
+    </header>
+  )
+}
+
+function LandingPage() {
+  const navigate = useNavigate()
+  return (
+    <div className="landing">
+      <Navbar />
+      <main>
+        <section className="hero-section">
+          <div className="hero-copy">
+            <div className="eyebrow"><span /> AI-powered social discovery</div>
+            <h1>Find Your <span>Digital Twin.</span></h1>
+            <p className="hero-description">Discover people who look like you and think like you through visual and personality similarity.</p>
+            <div className="hero-actions">
+              <Button onClick={() => navigate('/register')}>Discover Your Twin <ArrowRight size={18} /></Button>
+              <a className="btn btn-secondary" href="#features">Explore Features</a>
+            </div>
+            <p className="privacy-note"><ShieldCheck size={16} /> Consent-based matching. No identity verification.</p>
+          </div>
+          <div className="hero-visual" aria-label="TwinSpace matching preview">
+            <div className="orbit orbit-one" />
+            <div className="orbit orbit-two" />
+            <div className="portrait portrait-left"><Avatar name="A" color="#a982ff" size={128} /></div>
+            <div className="portrait portrait-right"><Avatar name="M" color="#ef9aca" size={128} /></div>
+            <div className="connection"><span /><Sparkles size={20} /><span /></div>
+            <div className="score-card score-face"><ScanFace size={18} /><div><small>Face match</small><strong>92%</strong></div></div>
+            <div className="score-card score-character"><Brain size={18} /><div><small>Character</small><strong>85%</strong></div></div>
+          </div>
+        </section>
+
+        <section className="how-section" id="how">
+          <div className="section-heading"><p>HOW IT WORKS</p><h2>Four steps to meet your match</h2></div>
+          <div className="steps-grid">
+            {[
+              ['1', 'Create Your Profile', 'Tell us a little about yourself.'],
+              ['2', 'Upload Your Photo', 'Use explicit consent before processing.'],
+              ['3', 'Take the Quiz', 'Explore preferences across 15 questions.'],
+              ['4', 'Discover Matches', 'View visual, character and double matches.'],
+            ].map(([number, title, text]) => (
+              <article className="step-card" key={number}><span>{number}</span><h3>{title}</h3><p>{text}</p></article>
+            ))}
+          </div>
+        </section>
+
+        <section className="features-section" id="features">
+          <div className="section-heading"><p>FEATURES</p><h2>Similarity, with you in control</h2></div>
+          <div className="feature-grid">
+            {[
+              [ScanFace, 'Face Similarity', 'Compare visual resemblance using consent-based face processing.'],
+              [Brain, 'Character Similarity', 'Discover preferences and shared interests through a 15-question quiz.'],
+              [Sparkles, 'Double Match', 'Combine visual and personality scores using configurable weights.'],
+              [Users, 'My Digital Twin', 'See the closest overall eligible match in one place.'],
+              [Heart, 'Common Things', 'Explore only the hobbies and interests users choose to share.'],
+              [ShieldCheck, 'Privacy Controls', 'Manage consent, visibility, photo deletion and account safety.'],
+            ].map(([Icon, title, text]) => (
+              <article className="feature-card" key={title}><div className="feature-icon"><Icon /></div><h3>{title}</h3><p>{text}</p></article>
+            ))}
+          </div>
+        </section>
+      </main>
+      <footer className="public-footer" id="about">
+        <Brand />
+        <p>Looks similar. Thinks similar. Connects differently.</p>
+        <div><a href="#features">Features</a><a href="#about">Privacy</a><a href="#about">Terms</a></div>
+      </footer>
+    </div>
+  )
+}
+
+function AuthLayout({ mode }) {
+  const navigate = useNavigate()
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const isRegister = mode === 'register'
+
+  function submit(event) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    if (isRegister && data.get('password') !== data.get('confirmPassword')) {
+      setError('Passwords do not match.')
+      return
+    }
+    setError('')
+    setLoading(true)
+    setTimeout(() => {
+      localStorage.setItem('twinspace_demo_user', JSON.stringify({
+        name: isRegister ? data.get('name') : 'Demo User',
+        email: data.get('email'),
+      }))
+      setLoading(false)
+      navigate('/dashboard')
+    }, 650)
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
+    <div className="auth-page">
+      <div className="auth-brand"><Brand /></div>
+      <div className="auth-panel">
+        <div className="auth-card">
+          <div className="auth-heading">
+            <div className="auth-icon"><Sparkles /></div>
+            <h1>{isRegister ? 'Create your account' : 'Welcome back'}</h1>
+            <p>{isRegister ? 'Start discovering your digital twin.' : 'Continue your TwinSpace journey.'}</p>
+          </div>
+          <form onSubmit={submit}>
+            {isRegister && (
+              <label>Full name<input name="name" required minLength={2} placeholder="Enter your full name" /></label>
+            )}
+            <label>Email address<input name="email" type="email" required placeholder="you@example.com" /></label>
+            <label>Password
+              <div className="password-wrap">
+                <input name="password" type={showPassword ? 'text' : 'password'} required minLength={8} placeholder="Minimum 8 characters" />
+                <button type="button" onClick={() => setShowPassword(!showPassword)}>{showPassword ? 'Hide' : 'Show'}</button>
+              </div>
+            </label>
+            {isRegister && (
+              <>
+                <label>Confirm password<input name="confirmPassword" type="password" required minLength={8} placeholder="Repeat password" /></label>
+                <label>Date of birth<input name="dob" type="date" required /></label>
+                <label className="check-label"><input type="checkbox" required /> I confirm that I am 18 or older.</label>
+                <label className="check-label"><input type="checkbox" required /> I accept the privacy policy and consent terms.</label>
+              </>
+            )}
+            {!isRegister && <label className="check-label"><input type="checkbox" /> Remember me</label>}
+            {error && <div className="form-error" role="alert">{error}</div>}
+            <Button type="submit" className="auth-submit" disabled={loading}>
+              {loading ? 'Please wait...' : isRegister ? 'Create account' : 'Log in'} {!loading && <ArrowRight size={18} />}
+            </Button>
+          </form>
+          <p className="auth-switch">
+            {isRegister ? 'Already have an account?' : 'New to TwinSpace?'}{' '}
+            <NavLink to={isRegister ? '/login' : '/register'}>{isRegister ? 'Log in' : 'Create account'}</NavLink>
           </p>
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+      </div>
+      <div className="auth-visual">
+        <div className="auth-orbit" />
+        <div className="auth-quote">
+          <span>DOUBLE MATCH</span>
+          <h2>Looks similar.<br />Thinks similar.</h2>
+          <p>Find a connection that goes beyond first impressions.</p>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      </div>
+    </div>
+  )
+}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+const navItems = [
+  ['/dashboard', LayoutDashboard, 'Dashboard'],
+  ['/face-matches', ScanFace, 'Face Matches'],
+  ['/character-matches', Brain, 'Character Matches'],
+  ['/double-matches', Sparkles, 'Double Matches'],
+  ['/profile', User, 'My Profile'],
+  ['/settings', Settings, 'Privacy Settings'],
+]
+
+function AppLayout({ children }) {
+  const [collapsed, setCollapsed] = useState(false)
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const navigate = useNavigate()
+  const location = useLocation()
+  const user = JSON.parse(localStorage.getItem('twinspace_demo_user') || '{"name":"Demo User"}')
+
+  function logout() {
+    localStorage.removeItem('twinspace_demo_user')
+    navigate('/login')
+  }
+
+  return (
+    <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
+      <aside className={mobileOpen ? 'sidebar open' : 'sidebar'}>
+        <div className="sidebar-head"><Brand compact={collapsed} /><button className="collapse-button" onClick={() => setCollapsed(!collapsed)}><ChevronDown /></button></div>
+        <nav aria-label="Dashboard navigation">
+          {navItems.map(([path, Icon, label]) => (
+            <NavLink key={path} to={path} onClick={() => setMobileOpen(false)} className={({ isActive }) => isActive ? 'side-link active' : 'side-link'}>
+              <Icon /><span>{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+        <button className="side-link logout-link" onClick={logout}><LogOut /><span>Logout</span></button>
+      </aside>
+      {mobileOpen && <button className="sidebar-backdrop" aria-label="Close menu" onClick={() => setMobileOpen(false)} />}
+      <div className="workspace">
+        <header className="topbar">
+          <button className="mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu /></button>
+          <div className="topbar-search"><Search /><input aria-label="Search matches" placeholder="Search matches..." /></div>
+          <button className="icon-button" aria-label="Notifications"><Bell /><span /></button>
+          <NavLink to="/profile" className="topbar-user"><Avatar name={user.name} size={38} /><div><strong>{user.name}</strong><small>Member</small></div></NavLink>
+        </header>
+        <main className="page-content" key={location.pathname}>{children}</main>
+      </div>
+    </div>
+  )
+}
+
+function ProtectedRoute({ children }) {
+  return localStorage.getItem('twinspace_demo_user') ? children : <Navigate to="/login" replace />
+}
+
+function StatCard({ icon: Icon, label, value, change }) {
+  return <article className="stat-card"><div className="stat-icon"><Icon /></div><div><p>{label}</p><strong>{value}</strong>{change && <small>{change}</small>}</div></article>
+}
+
+function MatchCard({ match, type = 'double', saved = false, onSave }) {
+  const [isSaved, setIsSaved] = useState(saved)
+  function save() {
+    setIsSaved(!isSaved)
+    onSave?.(match.id)
+  }
+  return (
+    <article className="match-card">
+      <div className="match-card-head">
+        <Avatar name={match.name} color={match.color} size={72} />
+        <span className={`match-type ${type}`}>{type === 'face' ? 'FACE' : type === 'character' ? 'CHARACTER' : 'DOUBLE'}</span>
+      </div>
+      <h3>{match.name}</h3><p className="match-role">{match.role}</p>
+      <div className="match-score"><strong>{type === 'face' ? match.face : type === 'character' ? match.character : match.overall}%</strong><span>similarity</span></div>
+      <div className="interest-tags">{match.interests.slice(0, 3).map(item => <span key={item}>{item}</span>)}</div>
+      <p className="match-explanation">
+        {type === 'face' ? 'Estimated visual resemblance' : type === 'character' ? 'Shared preferences and interests' : 'Visual and character compatibility'}
+      </p>
+      <div className="match-actions">
+        <Button variant="secondary" onClick={() => window.alert(`Viewing ${match.name}'s demo profile`)}>View profile</Button>
+        <button className={isSaved ? 'save-button saved' : 'save-button'} onClick={save} aria-label={isSaved ? 'Remove saved match' : 'Save match'}><Heart fill={isSaved ? 'currentColor' : 'none'} /></button>
+      </div>
+      {type === 'double' && <p className="face-disclaimer">Visual scores estimate resemblance only. This is not identity verification.</p>}
+    </article>
+  )
+}
+
+function Dashboard() {
+  const navigate = useNavigate()
+  return (
+    <div className="dashboard-page">
+      <div className="page-heading"><div><p>MONDAY, DECEMBER 14</p><h1>Welcome back!</h1></div><Button onClick={() => navigate('/face-matches')}><Sparkles size={18} /> Find matches</Button></div>
+      <section className="stats-grid">
+        <StatCard icon={ScanFace} label="Face matches" value="12" />
+        <StatCard icon={Brain} label="Character matches" value="18" />
+        <StatCard icon={Sparkles} label="Double matches" value="8" />
+        <StatCard icon={Heart} label="Saved matches" value="3" />
+      </section>
+      <section className="dashboard-grid">
+        <article className="panel digital-twin-panel">
+          <div className="panel-heading"><div><p>MY DIGITAL TWIN</p><h2>Closest overall match</h2></div><Button variant="secondary" onClick={() => navigate('/double-matches')}>View all</Button></div>
+          <div className="twin-preview"><Avatar name="M" color="#f0a0cf" size={92} /><div><span className="best-match">BEST MATCH</span><h3>Meera</h3><p>Book lover • Art • Coffee</p></div><div className="overall-ring">88%</div></div>
+        </article>
+        <article className="panel completion-panel">
+          <div className="panel-heading"><div><p>PROFILE</p><h2>Completion</h2></div><strong>75%</strong></div>
+          <div className="completion-bar"><span /></div>
+          <p>Complete your character quiz to improve match accuracy.</p>
+          <Button variant="secondary" onClick={() => navigate('/character-matches')}>Continue quiz</Button>
+        </article>
+      </section>
+      <section>
+        <div className="panel-heading recent-heading"><div><p>DISCOVER</p><h2>Recent matches</h2></div></div>
+        <div className="match-grid">{demoMatches.slice(0, 3).map(match => <MatchCard key={match.id} match={match} />)}</div>
+      </section>
+    </div>
+  )
+}
+
+function MatchPage({ type }) {
+  const isFace = type === 'face'
+  const isCharacter = type === 'character'
+  const title = isFace ? 'Find Your Look-Alike' : isCharacter ? 'Discover Your Character Match' : 'Your Double Match'
+  const [saved, setSaved] = useState(() => JSON.parse(localStorage.getItem('twinspace_saved') || '[]'))
+  function toggleSave(id) {
+    setSaved(current => {
+      const next = current.includes(id) ? current.filter(item => item !== id) : [...current, id]
+      localStorage.setItem('twinspace_saved', JSON.stringify(next))
+      return next
+    })
+  }
+  return (
+    <div className="match-page">
+      <div className="page-heading"><div><p>DEMO MATCHES</p><h1>{title}</h1></div></div>
+      {isFace && (
+        <article className="upload-panel">
+          <div className="upload-zone"><Upload /><h3>Upload a clear, front-facing photo</h3><p>JPEG or PNG • Maximum 10 MB • One person in the image</p><Button variant="secondary">Choose photo</Button></div>
+          <label className="check-label consent-check"><input type="checkbox" /> I consent to temporary face processing for similarity matching.</label>
+          <p className="face-disclaimer">Face matching estimates visual resemblance only. It does not identify a person or prove a relationship.</p>
+        </article>
+      )}
+      <div className="match-grid">{demoMatches.map(match => <MatchCard key={match.id} match={match} type={type} saved={saved.includes(match.id)} onSave={toggleSave} />)}</div>
+    </div>
+  )
+}
+
+function ProfilePage() {
+  const [editing, setEditing] = useState(false)
+  const user = JSON.parse(localStorage.getItem('twinspace_demo_user') || '{"name":"Demo User","email":"demo@twinspace.local"}')
+  return (
+    <div className="profile-page">
+      <div className="page-heading"><div><p>MY ACCOUNT</p><h1>Profile</h1></div><Button variant="secondary" onClick={() => setEditing(!editing)}>{editing ? 'Cancel' : 'Edit profile'}</Button></div>
+      <section className="profile-layout">
+        <article className="profile-summary panel">
+          <Avatar name={user.name} size={112} color="#9568ff" />
+          <h2>{user.name}</h2><p>{user.email}</p>
+          <div className="profile-status"><ShieldCheck /> Profile visibility: Friends</div>
+        </article>
+        <article className="profile-details panel">
+          <h2>Personal details</h2>
+          <div className="detail-grid">
+            <label>Full name<input defaultValue={user.name} disabled={!editing} /></label>
+            <label>Age<input defaultValue="22" disabled={!editing} /></label>
+            <label className="full">Short bio<textarea defaultValue="Curious learner who enjoys music, travel and thoughtful conversations." disabled={!editing} /></label>
+            <label>Hobbies<input defaultValue="Music, Photography" disabled={!editing} /></label>
+            <label>Interests<input defaultValue="Technology, Art" disabled={!editing} /></label>
+          </div>
+          {editing && <Button onClick={() => setEditing(false)}>Save changes</Button>}
+        </article>
+      </section>
+    </div>
+  )
+}
+
+function SettingsPage() {
+  const [consent, setConsent] = useState(true)
+  return (
+    <div className="settings-page">
+      <div className="page-heading"><div><p>ACCOUNT SAFETY</p><h1>Privacy Settings</h1></div></div>
+      <div className="settings-layout">
+        <section className="settings-section panel"><h2><ShieldCheck /> Face privacy</h2>
+          <label className="toggle-row"><div><strong>Face matching consent</strong><p>Allow eligible users to be compared with my profile.</p></div><input type="checkbox" checked={consent} onChange={() => setConsent(!consent)} /></label>
+          <Button variant="secondary">Delete uploaded photos</Button><Button variant="danger">Delete face embeddings</Button>
+        </section>
+        <section className="settings-section panel"><h2><User /> Visibility</h2>
+          <label>Profile visibility<select><option>Friends only</option><option>All eligible users</option><option>Private</option></select></label>
+          <label>Match discovery<select><option>Opted in</option><option>Opted out</option></select></label>
+        </section>
+        <section className="settings-section panel"><h2><Settings /> Account</h2>
+          <Button variant="secondary">Change password</Button><Button variant="danger">Delete account</Button>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function NotFound() {
+  return <div className="not-found"><h1>404</h1><p>This page could not be found.</p><NavLink className="btn btn-primary" to="/">Go home</NavLink></div>
+}
+
+function App() {
+  useEffect(() => {
+    document.title = 'TwinSpace — Find Your Digital Twin'
+  }, [])
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={<AuthLayout mode="login" />} />
+        <Route path="/register" element={<AuthLayout mode="register" />} />
+        <Route path="/dashboard" element={<ProtectedRoute><AppLayout><Dashboard /></AppLayout></ProtectedRoute>} />
+        <Route path="/face-matches" element={<ProtectedRoute><AppLayout><MatchPage type="face" /></AppLayout></ProtectedRoute>} />
+        <Route path="/character-matches" element={<ProtectedRoute><AppLayout><MatchPage type="character" /></AppLayout></ProtectedRoute>} />
+        <Route path="/double-matches" element={<ProtectedRoute><AppLayout><MatchPage type="double" /></AppLayout></ProtectedRoute>} />
+        <Route path="/profile" element={<ProtectedRoute><AppLayout><ProfilePage /></AppLayout></ProtectedRoute>} />
+        <Route path="/settings" element={<ProtectedRoute><AppLayout><SettingsPage /></AppLayout></ProtectedRoute>} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </BrowserRouter>
   )
 }
 
