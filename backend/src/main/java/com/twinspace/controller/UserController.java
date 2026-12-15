@@ -5,6 +5,7 @@ import com.twinspace.dto.UserResponse;
 import com.twinspace.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -19,17 +20,20 @@ public class UserController {
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     @ResponseStatus(HttpStatus.CREATED)
     public UserResponse create(@Valid @RequestBody UserRequest request) {
         return users.createUser(request);
     }
 
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public List<UserResponse> list() {
         return users.listUsers();
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@userAccess.canAccess(#p0, authentication)")
     public UserResponse get(@PathVariable Long id) {
         return users.getUser(id);
     }

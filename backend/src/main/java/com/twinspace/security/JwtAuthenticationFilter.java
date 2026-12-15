@@ -3,6 +3,7 @@ package com.twinspace.security;
 import com.twinspace.domain.User;
 import com.twinspace.repository.UserRepository;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,22 +32,24 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
         String authorization = request.getHeader("Authorization");
         if (authorization != null && authorization.startsWith("Bearer ")) {
+            Claims claims;
             try {
-                Claims claims = jwtService.parseToken(authorization.substring(7));
-                String email = claims.getSubject();
-                users.findByEmailIgnoreCase(email).ifPresent(user -> {
-                    if (user.getStatus() == User.UserStatus.ACTIVE) {
-                        var authentication = new UsernamePasswordAuthenticationToken(
-                            email,
-                            null,
-                            List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
-                        );
-                        SecurityContextHolder.getContext().setAuthentication(authentication);
-                    }
-                });
-            } catch (RuntimeException ignored) {
+                claims = jwtService.parseToken(authorization.substring(7));
+            } catch (JwtException | IllegalArgumentException exception) {
                 SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
             }
+            String email = claims.getSubject();
+            users.findByEmailIgnoreCase(email).filter(user -> user.getStatus() == User.UserStatus.ACTIVE)
+                .ifPresent(user -> {
+                    var authentication = new UsernamePasswordAuthenticationToken(
+                        new AuthenticatedUser(user.getId(), user.getEmail()),
+                        null,
+                        List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
+                    );
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                });
         }
         filterChain.doFilter(request, response);
     }

@@ -43,6 +43,20 @@ npm run dev
 
 ### Backend
 
+Set `JWT_SECRET` to a random value of at least 32 bytes before starting the API.
+For a local PowerShell session, generate one without writing it to the repository:
+
+```powershell
+$bytes = New-Object byte[] 32
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$env:JWT_SECRET = [Convert]::ToBase64String($bytes)
+$rng.Dispose()
+```
+
+Keep the value private and stable while tokens need to remain valid. The backend
+refuses to start if the secret is missing or too short.
+
 ```powershell
 cd backend
 mvn spring-boot:run

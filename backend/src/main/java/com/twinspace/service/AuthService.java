@@ -6,8 +6,7 @@ import com.twinspace.dto.AuthResponse;
 import com.twinspace.dto.RegisterRequest;
 import com.twinspace.dto.UserResponse;
 import com.twinspace.exception.ConflictException;
-import com.twinspace.exception.ResourceNotFoundException;
-import com.twinspace.exception.ValidationException;
+import com.twinspace.exception.UnauthorizedException;
 import com.twinspace.repository.UserRepository;
 import com.twinspace.security.JwtService;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -43,10 +42,10 @@ public class AuthService {
     @Transactional(readOnly = true)
     public AuthResponse login(AuthRequest request) {
         User user = users.findByEmailIgnoreCase(request.email().trim().toLowerCase())
-            .orElseThrow(() -> new ResourceNotFoundException("Invalid email or password."));
+            .orElseThrow(() -> new UnauthorizedException("Invalid email or password."));
         if (user.getStatus() != User.UserStatus.ACTIVE
             || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            throw new ValidationException("Invalid email or password.");
+            throw new UnauthorizedException("Invalid email or password.");
         }
         return toAuthResponse(user);
     }

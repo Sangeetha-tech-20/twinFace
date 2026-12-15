@@ -181,8 +181,8 @@ public class PersonalityAndMatchService {
     }
 
     @Transactional(readOnly = true)
-    public List<AuditLogResponse> getAuditLogs() {
-        return auditLogs.findAllByOrderByCreatedAtDesc().stream()
+    public List<AuditLogResponse> getAuditLogs(Long actorId) {
+        return auditLogs.findByActorIdOrderByCreatedAtDesc(actorId).stream()
             .map(log -> new AuditLogResponse(log.getId(), log.getActor() == null ? null : log.getActor().getId(),
                 log.getAction(), log.getEntityType(), log.getEntityId(), log.getDetails(), log.getCreatedAt()))
             .toList();

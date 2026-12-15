@@ -61,10 +61,10 @@ Status: Completed and verified
 
 ### Demo Behavior
 
-- Login and registration currently use clearly separated local demo authentication state.
+- Registration and login use the Spring Boot API and JWT access tokens.
 - Match profiles are synthetic demo profiles and are labeled in the matching pages.
 - Saved matches persist in browser local storage.
-- Production API integration remains pending.
+- Matching profile data and saved-match persistence remain partially demo-backed.
 
 ## Phase 3: Backend APIs and MySQL Database
 
@@ -102,7 +102,7 @@ Status: Completed and verified
 
 ## Phase 4: Authentication
 
-Status: Implemented; real MySQL verification pending
+Status: Completed and verified
 
 - JWT access tokens
 - Registration and login REST endpoints
@@ -110,8 +110,19 @@ Status: Implemented; real MySQL verification pending
 - Stateless security filter chain
 - CORS configuration
 - Protected `/api/**` routes
+- Owner checks for user-scoped APIs and admin-only user/question administration
+- Uniform 401 response for invalid credentials
+- Required environment-provided JWT secret; no development secret fallback
 - Frontend registration and login API integration
 - Frontend token storage and protected routes
+- Maven authentication, token and authorization tests: 14 passed, 0 failures
+- Real MySQL smoke test: registration/login, owner access, cross-user 403, anonymous 401
+- Frontend production build, tests and lint passed
+
+### Remaining Authentication Limitations
+
+- Logout removes the token from browser storage; access tokens remain valid until expiry.
+- Server-side token revocation is not implemented.
 
 ## Phases 5-12
 

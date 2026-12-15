@@ -20,6 +20,12 @@ public class GlobalExceptionHandler {
             .body(error(HttpStatus.NOT_FOUND, exception.getMessage(), Map.of()));
     }
 
+    @ExceptionHandler(UnauthorizedException.class)
+    ResponseEntity<ApiError> handleUnauthorized(UnauthorizedException exception) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+            .body(error(HttpStatus.UNAUTHORIZED, exception.getMessage(), Map.of()));
+    }
+
     @ExceptionHandler({ConflictException.class, DataIntegrityViolationException.class})
     ResponseEntity<ApiError> handleConflict(RuntimeException exception) {
         String message = exception instanceof DataIntegrityViolationException
