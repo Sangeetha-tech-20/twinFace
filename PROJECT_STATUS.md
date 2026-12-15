@@ -68,7 +68,7 @@ Status: Completed and verified
 
 ## Phase 3: Backend APIs and MySQL Database
 
-Status: Implemented; MySQL credential setup remains environment-specific
+Status: Completed and verified
 
 ### Completed
 
@@ -87,6 +87,10 @@ Status: Implemented; MySQL credential setup remains environment-specific
 - Database indexes and constraints
 - User password hashing service tests
 - Health API test
+- Expanded 18+ profile validation test
+- H2 limited to test scope
+- Flyway V1 and V2 verified on real MySQL
+- Spring Boot startup against real MySQL verified
 
 ### Not Implemented in This Phase
 

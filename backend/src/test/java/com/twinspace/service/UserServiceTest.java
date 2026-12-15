@@ -3,7 +3,10 @@ package com.twinspace.service;
 import com.twinspace.domain.User;
 import com.twinspace.dto.UserRequest;
 import com.twinspace.dto.UserResponse;
+import com.twinspace.dto.UserProfileRequest;
+import com.twinspace.domain.UserProfile;
 import com.twinspace.exception.ConflictException;
+import com.twinspace.exception.ValidationException;
 import com.twinspace.repository.AuditLogRepository;
 import com.twinspace.repository.FaceConsentRepository;
 import com.twinspace.repository.UserPhotoRepository;
@@ -12,6 +15,9 @@ import com.twinspace.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
+import java.time.LocalDate;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -62,5 +68,25 @@ class UserServiceTest {
         assertThrows(ConflictException.class, () ->
             service.createUser(new UserRequest("demo@example.com", "password123", "Demo User")));
         verify(users, never()).save(any());
+    }
+
+    @Test
+    void profileRejectsUserUnder18() {
+        User user = new User();
+        user.setId(2L);
+        user.setEmail("minor@example.com");
+        when(users.findById(2L)).thenReturn(Optional.of(user));
+
+        UserProfileRequest request = new UserProfileRequest(
+            LocalDate.now().minusYears(17),
+            "Minor profile",
+            "Reading",
+            "Games",
+            UserProfile.ProfileVisibility.PRIVATE
+        );
+
+        assertThrows(ValidationException.class,
+            () -> service.upsertProfile(2L, request));
+        verify(profiles, never()).save(any());
     }
 }
