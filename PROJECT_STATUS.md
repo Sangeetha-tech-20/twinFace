@@ -2,7 +2,7 @@
 
 ## Phase 1: Project Setup & Architecture
 
-Status: Phase 1 implementation verified; two environment/user actions pending
+Status: Phase 1 completed and verified
 
 ### Completed
 
@@ -20,16 +20,16 @@ Status: Phase 1 implementation verified; two environment/user actions pending
 - React production build passed
 - MySQL 8.4 installed and MySQL 8.0 service verified as running
 
-### Pending Verification
+### Verified
 
-- Create the `twinspace` database
-- Create a dedicated local database user
-- Configure local database credentials in environment variables
-- Configure MySQL credentials before starting Spring Boot against MySQL
-- Add the GitHub remote repository URL
-
-The MySQL `twinspace_app` login was verified absent or unauthorized for the
-selected local password. Git has no configured remote.
+- The `twinspace` database is created.
+- A dedicated `twinspace_app` database user is configured.
+- Spring datasource environment variables are configured locally.
+- Flyway V1 and V2 migrations are applied.
+- Hibernate validates the migrated MySQL schema.
+- Spring Boot starts against real MySQL.
+- Registration persists a user in MySQL.
+- GitHub remote is configured to the public repository.
 
 ## Phase 2: Frontend Development
 

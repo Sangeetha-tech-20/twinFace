@@ -1,6 +1,6 @@
 # Phase 1 Checkpoint
 
-Status: IMPLEMENTATION VERIFIED — ENVIRONMENT GATES PENDING
+Status: COMPLETED AND VERIFIED
 
 ## Completed and verified
 
@@ -20,12 +20,15 @@ Status: IMPLEMENTATION VERIFIED — ENVIRONMENT GATES PENDING
 - Backend Maven tests passed with 4 tests.
 - FastAPI tests passed with 2 tests.
 
-## Pending environment/user actions
+## Environment verification
 
-- Configure the MySQL `twinspace` database.
-- Create or confirm `twinspace_app` credentials.
-- Configure Spring Boot environment variables.
-- Add the GitHub remote URL.
+- The `twinspace` MySQL database exists.
+- The `twinspace_app` user can access the database.
+- Flyway applied V1 and V2 successfully.
+- Hibernate `ddl-auto=validate` passes against MySQL.
+- Spring Boot started and `/api/health` returned HTTP 200.
+- Registration persisted a user and protected `/api/users` returned with JWT.
+- GitHub origin is configured to the public TwinFace repository.
 
 ## Verification result
 
