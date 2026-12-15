@@ -5,6 +5,11 @@ export async function getPersonalityQuestions() {
   return data
 }
 
+export async function getPersonalityAnswers(userId) {
+  const { data } = await api.get(`/api/users/${userId}/personality/answers`)
+  return data
+}
+
 export async function savePersonalityAnswer(userId, answer) {
   const { data } = await api.put(`/api/users/${userId}/personality/answers`, answer)
   return data

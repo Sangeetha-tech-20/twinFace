@@ -21,6 +21,12 @@ const savedProfile = {
   visibility: 'ELIGIBLE',
 }
 
+const quizQuestions = [
+  { id: 1, questionText: 'Question one?', category: 'Values', optionsJson: '["Option A","Option B"]', position: 1 },
+  { id: 2, questionText: 'Question two?', category: 'Lifestyle', optionsJson: '["Option A","Option B"]', position: 2 },
+  { id: 3, questionText: 'Question three?', category: 'Social', optionsJson: '["Option A","Option B"]', position: 3 },
+]
+
 function openAuthenticatedRoute(path) {
   localStorage.setItem('twinspace_access_token', 'test-token')
   localStorage.setItem('twinspace_user', JSON.stringify(storedUser))
@@ -125,5 +131,59 @@ describe('TwinSpace app', () => {
       displayName: 'Test User',
       dateOfBirth: savedProfile.dateOfBirth,
     }))
+  })
+
+  it('resumes saved quiz answers and lets the user edit them', async () => {
+    vi.spyOn(twinService, 'getPersonalityQuestions').mockResolvedValue(quizQuestions)
+    vi.spyOn(twinService, 'getPersonalityAnswers').mockResolvedValue([
+      { questionId: 1, selectedOption: 'Option A', score: 50 },
+    ])
+    vi.spyOn(twinService, 'savePersonalityAnswer').mockResolvedValue({})
+    openAuthenticatedRoute('/personality-quiz')
+
+    expect(await screen.findByText('Question 2 of 3')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+    expect(screen.getByRole('button', { name: 'Option A' })).toHaveClass('btn-selected')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Option B' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+
+    await waitFor(() => expect(twinService.savePersonalityAnswer).toHaveBeenCalledWith(
+      storedUser.id,
+      { questionId: 1, selectedOption: 'Option B', score: 100 },
+    ))
+    expect(await screen.findByText('Question 2 of 3')).toBeInTheDocument()
+  })
+
+  it('lets a completed quiz be reviewed', async () => {
+    vi.spyOn(twinService, 'getPersonalityQuestions').mockResolvedValue(quizQuestions)
+    vi.spyOn(twinService, 'getPersonalityAnswers').mockResolvedValue(
+      quizQuestions.map(question => ({
+        questionId: question.id,
+        selectedOption: 'Option A',
+        score: 50,
+      })),
+    )
+    openAuthenticatedRoute('/personality-quiz')
+
+    expect(await screen.findByRole('heading', { name: 'Questionnaire complete' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Review answers' }))
+    expect(await screen.findByText('Question 1 of 3')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Option A' })).toHaveClass('btn-selected')
+  })
+
+  it('explains shared and different categories on character matches', async () => {
+    vi.spyOn(twinService, 'getCharacterMatches').mockResolvedValue([{
+      matchedUserId: 8,
+      displayName: 'Character Match',
+      characterScore: 75,
+      sharedInterests: ['Art'],
+      sharedTraits: ['Values'],
+      differentTraits: ['Lifestyle'],
+    }])
+    openAuthenticatedRoute('/character-matches')
+
+    expect(await screen.findByText(/Shared preference categories: Values/)).toBeInTheDocument()
+    expect(screen.getByText(/Different preferences: Lifestyle/)).toBeInTheDocument()
   })
 })

@@ -42,26 +42,35 @@ class SimilarityServiceTest {
         when(users.findAll()).thenReturn(List.of(requester, eligible, privateUser, friendsOnly));
 
         UserProfile eligibleProfile = profile(eligible, UserProfile.ProfileVisibility.ELIGIBLE);
+        eligibleProfile.setInterests("art, music");
         when(profiles.findByUserId(eligible.getId())).thenReturn(Optional.of(eligibleProfile));
         when(profiles.findByUserId(privateUser.getId()))
             .thenReturn(Optional.of(profile(privateUser, UserProfile.ProfileVisibility.PRIVATE)));
         when(profiles.findByUserId(friendsOnly.getId()))
             .thenReturn(Optional.of(profile(friendsOnly, UserProfile.ProfileVisibility.FRIENDS)));
-        when(profiles.findByUserId(requester.getId())).thenReturn(Optional.empty());
+        UserProfile requesterProfile = profile(requester, UserProfile.ProfileVisibility.PRIVATE);
+        requesterProfile.setInterests("Art, reading");
+        when(profiles.findByUserId(requester.getId())).thenReturn(Optional.of(requesterProfile));
 
-        PersonalityQuestion question = new PersonalityQuestion();
-        question.setId(5L);
-        question.setCategory("Values");
-        question.setWeight(BigDecimal.ONE);
-        PersonalityAnswer requesterAnswer = answer(question, "Same choice");
-        PersonalityAnswer eligibleAnswer = answer(question, "Same choice");
-        when(answers.findByUserId(requester.getId())).thenReturn(List.of(requesterAnswer));
-        when(answers.findByUserId(eligible.getId())).thenReturn(List.of(eligibleAnswer));
+        PersonalityQuestion sharedQuestion = question(5L, "Values", BigDecimal.ONE);
+        PersonalityQuestion differentQuestion = question(6L, "Lifestyle", BigDecimal.valueOf(2));
+        when(answers.findByUserId(requester.getId())).thenReturn(List.of(
+            answer(sharedQuestion, "Same choice"),
+            answer(differentQuestion, "Indoor")
+        ));
+        when(answers.findByUserId(eligible.getId())).thenReturn(List.of(
+            answer(sharedQuestion, "Same choice"),
+            answer(differentQuestion, "Outdoor")
+        ));
 
         var matches = service.characterMatches(requester.getId());
 
         assertEquals(1, matches.size());
         assertEquals(eligible.getId(), matches.getFirst().matchedUserId());
+        assertEquals(new BigDecimal("33.33"), matches.getFirst().characterScore());
+        assertEquals(List.of("Values"), matches.getFirst().sharedTraits());
+        assertEquals(List.of("Lifestyle"), matches.getFirst().differentTraits());
+        assertEquals(List.of("art"), matches.getFirst().sharedInterests());
         verify(answers, never()).findByUserId(privateUser.getId());
         verify(answers, never()).findByUserId(friendsOnly.getId());
     }
@@ -88,5 +97,13 @@ class SimilarityServiceTest {
         answer.setSelectedOption(selectedOption);
         answer.setScore(BigDecimal.ONE);
         return answer;
+    }
+
+    private PersonalityQuestion question(Long id, String category, BigDecimal weight) {
+        PersonalityQuestion question = new PersonalityQuestion();
+        question.setId(id);
+        question.setCategory(category);
+        question.setWeight(weight);
+        return question;
     }
 }

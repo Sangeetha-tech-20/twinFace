@@ -68,6 +68,7 @@ public class SimilarityService {
             double weightedTotal = 0;
             double weightTotal = 0;
             List<String> sharedTraits = new ArrayList<>();
+            List<String> differentTraits = new ArrayList<>();
             for (Map.Entry<Long, PersonalityAnswer> entry : requesterByQuestion.entrySet()) {
                 PersonalityAnswer candidateAnswer = candidateByQuestion.get(entry.getKey());
                 if (candidateAnswer == null) {
@@ -80,6 +81,8 @@ public class SimilarityService {
                 weightTotal += weight;
                 if (exactMatch) {
                     sharedTraits.add(entry.getValue().getQuestion().getCategory());
+                } else {
+                    differentTraits.add(entry.getValue().getQuestion().getCategory());
                 }
             }
             if (weightTotal == 0) {
@@ -92,7 +95,8 @@ public class SimilarityService {
                 candidate.getDisplayName(),
                 score,
                 sharedInterests(requesterId, candidate.getId()),
-                sharedTraits.stream().distinct().toList()
+                sharedTraits.stream().distinct().sorted().toList(),
+                differentTraits.stream().distinct().sorted().toList()
             ));
         }
         result.sort(Comparator.comparing(CharacterMatchResponse::characterScore).reversed());

@@ -10,6 +10,7 @@ import {
   getCharacterMatches,
   getDoubleMatches,
   getPersonalityQuestions,
+  getPersonalityAnswers,
   getSavedMatches,
   savePersonalityAnswer,
   saveProfile,
@@ -314,6 +315,8 @@ function StatCard({ icon: Icon, label, value, change }) {
 function MatchCard({ match, type = 'double', saved = false, onSave }) {
   const navigate = useNavigate()
   const [isSaved, setIsSaved] = useState(saved)
+  const sharedTraits = match.sharedTraits || []
+  const differentTraits = match.differentTraits || []
   function save() {
     setIsSaved(!isSaved)
     onSave?.(match.id)
@@ -328,7 +331,11 @@ function MatchCard({ match, type = 'double', saved = false, onSave }) {
       <div className="match-score"><strong>{type === 'face' ? match.face : type === 'character' ? match.character : match.overall}%</strong><span>similarity</span></div>
       <div className="interest-tags">{match.interests.slice(0, 3).map(item => <span key={item}>{item}</span>)}</div>
       <p className="match-explanation">
-        {type === 'face' ? 'Estimated visual resemblance' : type === 'character' ? 'Shared preferences and interests' : 'Visual and character compatibility'}
+        {type === 'face'
+          ? 'Estimated visual resemblance'
+          : type === 'character'
+            ? `Shared preference categories: ${sharedTraits.join(', ') || 'None yet'}. Different preferences: ${differentTraits.join(', ') || 'None reported'}.`
+            : 'Visual and character compatibility'}
       </p>
       <div className="match-actions">
         <Button variant="secondary" onClick={() => navigate('/profile')}>View profile</Button>
@@ -480,6 +487,8 @@ function MatchPage({ type }) {
           character: match.characterScore,
           overall: match.overallScore ?? match.characterScore,
           interests: match.sharedInterests || [],
+          sharedTraits: match.sharedTraits || [],
+          differentTraits: match.differentTraits || [],
           color: '#9568ff',
         }))).map(match => (
           <MatchCard key={match.id} match={match} type={type} saved={saved.includes(match.id)} onSave={toggleSave} />
@@ -753,20 +762,42 @@ function SettingsPage() {
 }
 
 function PersonalityQuizPage() {
+  const user = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
   const [questions, setQuestions] = useState([])
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState({})
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(Boolean(user?.id))
+  const [loadError, setLoadError] = useState('')
+  const [saveError, setSaveError] = useState('')
   const [complete, setComplete] = useState(false)
-  const user = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
+  const hasUserId = Boolean(user?.id)
+  const displayedLoadError = hasUserId ? loadError : 'Unable to identify the signed-in user.'
 
   useEffect(() => {
-    getPersonalityQuestions()
-      .then(setQuestions)
-      .catch(() => setError('Unable to load personality questions.'))
-      .finally(() => setLoading(false))
-  }, [])
+    let active = true
+    if (!hasUserId) return () => { active = false }
+
+    Promise.all([getPersonalityQuestions(), getPersonalityAnswers(user.id)])
+      .then(([loadedQuestions, savedAnswers]) => {
+        if (!active) return
+        const answerMap = Object.fromEntries(
+          savedAnswers.map(answer => [answer.questionId, answer.selectedOption]),
+        )
+        setQuestions(loadedQuestions)
+        setAnswers(answerMap)
+        const firstUnanswered = loadedQuestions.findIndex(question => !answerMap[question.id])
+        setComplete(loadedQuestions.length > 0 && firstUnanswered === -1)
+        setIndex(firstUnanswered === -1 ? 0 : firstUnanswered)
+      })
+      .catch(() => {
+        if (active) setLoadError('Unable to load personality questions or saved answers.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => { active = false }
+  }, [user?.id, hasUserId])
 
   async function saveAndContinue() {
     if (!user || !questions[index]) return
@@ -776,6 +807,7 @@ function PersonalityQuizPage() {
     const options = JSON.parse(question.optionsJson || '[]')
     const optionIndex = options.indexOf(selectedOption)
     const score = options.length > 1 ? ((optionIndex + 1) / options.length) * 100 : 100
+    setSaveError('')
     try {
       await savePersonalityAnswer(user.id, {
         questionId: question.id,
@@ -788,12 +820,12 @@ function PersonalityQuizPage() {
         setIndex(index + 1)
       }
     } catch {
-      setError('Unable to save this answer.')
+      setSaveError('Unable to save this answer. Your selection is still here; try again.')
     }
   }
 
+  if (displayedLoadError) return <div className="form-error" role="alert">{displayedLoadError}</div>
   if (loading) return <div className="panel upload-panel">Loading questionnaire...</div>
-  if (error) return <div className="form-error" role="alert">{error}</div>
   if (complete) {
     return (
       <div className="profile-page">
@@ -801,6 +833,7 @@ function PersonalityQuizPage() {
         <section className="panel upload-panel">
           <h2>Your character profile is ready</h2>
           <p className="match-explanation">Your answers are saved. Character matching uses the weighted similarity stored in TwinSpace.</p>
+          <Button variant="secondary" onClick={() => { setIndex(0); setComplete(false) }}>Review answers</Button>
         </section>
       </div>
     )
@@ -808,12 +841,22 @@ function PersonalityQuizPage() {
   const question = questions[index]
   if (!question) return <div className="panel upload-panel">No active questions are available.</div>
   const options = JSON.parse(question.optionsJson || '[]')
+  const answeredCount = questions.filter(item => answers[item.id]).length
 
   return (
     <div className="match-page">
       <div className="page-heading"><div><p>PERSONALITY QUIZ</p><h1>Discover Your Character Match</h1></div></div>
       <section className="panel upload-panel">
-        <div className="completion-bar"><span style={{ width: `${((index + 1) / questions.length) * 100}%` }} /></div>
+        <div
+          className="completion-bar"
+          role="progressbar"
+          aria-label="Quiz progress"
+          aria-valuemin={0}
+          aria-valuemax={questions.length}
+          aria-valuenow={answeredCount}
+        >
+          <span style={{ width: `${(answeredCount / questions.length) * 100}%` }} />
+        </div>
         <p className="match-explanation">Question {index + 1} of {questions.length}</p>
         <h2>{question.questionText}</h2>
         <div className="feature-grid">
@@ -828,6 +871,7 @@ function PersonalityQuizPage() {
             </button>
           ))}
         </div>
+        {saveError && <div className="form-error" role="alert">{saveError}</div>}
         <div className="match-actions">
           <Button variant="secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>Previous</Button>
           <Button disabled={!answers[question.id]} onClick={saveAndContinue}>

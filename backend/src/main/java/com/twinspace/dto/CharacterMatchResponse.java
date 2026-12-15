@@ -8,5 +8,6 @@ public record CharacterMatchResponse(
     String displayName,
     BigDecimal characterScore,
     List<String> sharedInterests,
-    List<String> sharedTraits
+    List<String> sharedTraits,
+    List<String> differentTraits
 ) {}

@@ -146,9 +146,21 @@ Status: Core profile and consent features completed and verified
 - Friends-only matching stays unavailable until friend relationships are implemented.
 - Password changes and account deletion are not yet available.
 
-## Phases 6-12
+## Phase 6: Personality Quiz
 
-- 15-question personality UI and backend question/answer persistence are implemented.
+Status: Completed and verified
+
+- The authenticated quiz loads the 15 active multiple-choice questions from the backend.
+- Existing answers are restored on entry; incomplete quizzes resume at the first unanswered question.
+- Completed quizzes can be reviewed and answers edited; updates replace the existing answer instead of creating duplicates.
+- Progress reflects the number of answered questions.
+- Character matching uses a weighted exact-answer score across questions answered by both users.
+- Character match cards display shared preference categories, different preference categories, and shared interests.
+- Maven tests: 20 passed, 0 failures; frontend tests: 7 passed; lint and production build passed.
+- Real MySQL verification confirmed 15 questions, answer save/read, weighted matching, preference explanations, and cleanup of temporary users.
+
+## Phases 7-12
+
 - Character and double-match similarity services are implemented.
 - Saved matches, admin overview and profile API foundations are implemented.
 - YuNet and SFace face models are downloaded locally and license documentation is present.
