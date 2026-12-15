@@ -2,6 +2,7 @@ package com.twinspace.controller;
 
 import com.twinspace.dto.*;
 import com.twinspace.service.PersonalityAndMatchService;
+import com.twinspace.service.SimilarityService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -12,9 +13,11 @@ import java.util.List;
 @RequestMapping("/api")
 public class PersonalityController {
     private final PersonalityAndMatchService service;
+    private final SimilarityService similarityService;
 
-    public PersonalityController(PersonalityAndMatchService service) {
+    public PersonalityController(PersonalityAndMatchService service, SimilarityService similarityService) {
         this.service = service;
+        this.similarityService = similarityService;
     }
 
     @GetMapping("/personality/questions")
@@ -37,5 +40,15 @@ public class PersonalityController {
     public PersonalityAnswerResponse saveAnswer(@PathVariable Long userId,
                                                 @Valid @RequestBody PersonalityAnswerRequest request) {
         return service.saveAnswer(userId, request);
+    }
+
+    @GetMapping("/users/{userId}/character-matches")
+    public java.util.List<CharacterMatchResponse> characterMatches(@PathVariable Long userId) {
+        return similarityService.characterMatches(userId);
+    }
+
+    @GetMapping("/users/{userId}/double-matches")
+    public java.util.List<DoubleMatchResponse> doubleMatches(@PathVariable Long userId) {
+        return similarityService.doubleMatches(userId, java.util.Map.of());
     }
 }

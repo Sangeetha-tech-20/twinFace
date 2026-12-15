@@ -5,6 +5,17 @@ import {
   Search, ShieldCheck, Sparkles, Upload, User, Users, X, Brain, ScanFace, Settings,
 } from 'lucide-react'
 import './App.css'
+import { loginUser, registerUser } from './services/authService'
+import {
+  getCharacterMatches,
+  getDoubleMatches,
+  getPersonalityQuestions,
+  getSavedMatches,
+  savePersonalityAnswer,
+  saveProfile,
+  getProfile,
+} from './services/twinService'
+import api from './services/api'
 
 const demoMatches = [
   { id: 1, name: 'Aarav', role: 'Creative explorer', face: 92, character: 81, overall: 85, interests: ['Music', 'Travel', 'Photography'], color: '#bfa1ff' },
@@ -124,7 +135,7 @@ function AuthLayout({ mode }) {
   const [showPassword, setShowPassword] = useState(false)
   const isRegister = mode === 'register'
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     if (isRegister && data.get('password') !== data.get('confirmPassword')) {
@@ -133,14 +144,25 @@ function AuthLayout({ mode }) {
     }
     setError('')
     setLoading(true)
-    setTimeout(() => {
-      localStorage.setItem('twinspace_demo_user', JSON.stringify({
-        name: isRegister ? data.get('name') : 'Demo User',
-        email: data.get('email'),
-      }))
-      setLoading(false)
+    try {
+      const response = isRegister
+        ? await registerUser({
+            email: data.get('email'),
+            password: data.get('password'),
+            displayName: data.get('name'),
+          })
+        : await loginUser({
+            email: data.get('email'),
+            password: data.get('password'),
+          })
+      localStorage.setItem('twinspace_access_token', response.accessToken)
+      localStorage.setItem('twinspace_user', JSON.stringify(response.user))
       navigate('/dashboard')
-    }, 650)
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to connect to the server.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -201,6 +223,8 @@ const navItems = [
   ['/face-matches', ScanFace, 'Face Matches'],
   ['/character-matches', Brain, 'Character Matches'],
   ['/double-matches', Sparkles, 'Double Matches'],
+  ['/personality-quiz', Brain, 'Personality Quiz'],
+  ['/saved-matches', Heart, 'Saved Matches'],
   ['/profile', User, 'My Profile'],
   ['/settings', Settings, 'Privacy Settings'],
 ]
@@ -210,10 +234,13 @@ function AppLayout({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
-  const user = JSON.parse(localStorage.getItem('twinspace_demo_user') || '{"name":"Demo User"}')
+  const storedUser = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
+  const user = storedUser ? { name: storedUser.displayName, email: storedUser.email } : { name: 'Member' }
+  const isAdmin = storedUser?.role === 'ADMIN'
 
   function logout() {
-    localStorage.removeItem('twinspace_demo_user')
+    localStorage.removeItem('twinspace_access_token')
+    localStorage.removeItem('twinspace_user')
     navigate('/login')
   }
 
@@ -227,6 +254,11 @@ function AppLayout({ children }) {
               <Icon /><span>{label}</span>
             </NavLink>
           ))}
+          {isAdmin && (
+            <NavLink to="/admin" onClick={() => setMobileOpen(false)} className={({ isActive }) => isActive ? 'side-link active' : 'side-link'}>
+              <ShieldCheck /><span>Admin Dashboard</span>
+            </NavLink>
+          )}
         </nav>
         <button className="side-link logout-link" onClick={logout}><LogOut /><span>Logout</span></button>
       </aside>
@@ -245,7 +277,7 @@ function AppLayout({ children }) {
 }
 
 function ProtectedRoute({ children }) {
-  return localStorage.getItem('twinspace_demo_user') ? children : <Navigate to="/login" replace />
+  return localStorage.getItem('twinspace_access_token') ? children : <Navigate to="/login" replace />
 }
 
 function StatCard({ icon: Icon, label, value, change }) {
@@ -315,6 +347,17 @@ function MatchPage({ type }) {
   const isCharacter = type === 'character'
   const title = isFace ? 'Find Your Look-Alike' : isCharacter ? 'Discover Your Character Match' : 'Your Double Match'
   const [saved, setSaved] = useState(() => JSON.parse(localStorage.getItem('twinspace_saved') || '[]'))
+  const [apiMatches, setApiMatches] = useState([])
+  const [matchError, setMatchError] = useState('')
+  const [photoPreview, setPhotoPreview] = useState('')
+  const user = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
+  useEffect(() => {
+    if (!user?.id || isFace) return
+    const loader = isCharacter ? getCharacterMatches : getDoubleMatches
+    loader(user.id)
+      .then(setApiMatches)
+      .catch(() => setMatchError('Unable to load matching results.'))
+  }, [isFace, isCharacter, user?.id])
   function toggleSave(id) {
     setSaved(current => {
       const next = current.includes(id) ? current.filter(item => item !== id) : [...current, id]
@@ -327,19 +370,76 @@ function MatchPage({ type }) {
       <div className="page-heading"><div><p>DEMO MATCHES</p><h1>{title}</h1></div></div>
       {isFace && (
         <article className="upload-panel">
-          <div className="upload-zone"><Upload /><h3>Upload a clear, front-facing photo</h3><p>JPEG or PNG • Maximum 10 MB • One person in the image</p><Button variant="secondary">Choose photo</Button></div>
+          <div className="upload-zone">
+            {photoPreview
+              ? <img src={photoPreview} alt="Selected face preview" className="photo-preview" />
+              : <><Upload /><h3>Upload a clear, front-facing photo</h3><p>JPEG or PNG • Maximum 10 MB • One person in the image</p></>}
+            <label className="btn btn-secondary upload-label">
+              Choose photo
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={event => setPhotoPreview(event.target.files?.[0] ? URL.createObjectURL(event.target.files[0]) : '')}
+              />
+            </label>
+          </div>
           <label className="check-label consent-check"><input type="checkbox" /> I consent to temporary face processing for similarity matching.</label>
           <p className="face-disclaimer">Face matching estimates visual resemblance only. It does not identify a person or prove a relationship.</p>
         </article>
       )}
-      <div className="match-grid">{demoMatches.map(match => <MatchCard key={match.id} match={match} type={type} saved={saved.includes(match.id)} onSave={toggleSave} />)}</div>
+      {matchError && <div className="form-error" role="alert">{matchError}</div>}
+      <div className="match-grid">
+        {(isFace ? demoMatches : apiMatches.map(match => ({
+          id: match.matchedUserId,
+          name: match.displayName,
+          role: 'TwinSpace member',
+          face: match.faceScore ?? null,
+          character: match.characterScore,
+          overall: match.overallScore ?? match.characterScore,
+          interests: match.sharedInterests || [],
+          color: '#9568ff',
+        }))).map(match => (
+          <MatchCard key={match.id} match={match} type={type} saved={saved.includes(match.id)} onSave={toggleSave} />
+        ))}
+      </div>
     </div>
   )
 }
 
 function ProfilePage() {
   const [editing, setEditing] = useState(false)
-  const user = JSON.parse(localStorage.getItem('twinspace_demo_user') || '{"name":"Demo User","email":"demo@twinspace.local"}')
+  const storedUser = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
+  const user = storedUser
+    ? { name: storedUser.displayName, email: storedUser.email }
+    : { name: 'Member', email: '' }
+  const [profile, setProfile] = useState(null)
+  const [profileError, setProfileError] = useState('')
+
+  useEffect(() => {
+    if (!storedUser?.id) return
+    getProfile(storedUser.id)
+      .then(setProfile)
+      .catch(() => setProfileError('Profile has not been created yet.'))
+  }, [storedUser?.id])
+
+  async function saveChanges(event) {
+    event.preventDefault()
+    if (!storedUser?.id) return
+    const form = new FormData(event.currentTarget)
+    try {
+      const saved = await saveProfile(storedUser.id, {
+        dateOfBirth: form.get('dateOfBirth'),
+        bio: form.get('bio'),
+        hobbies: form.get('hobbies'),
+        interests: form.get('interests'),
+        visibility: 'FRIENDS',
+      })
+      setProfile(saved)
+      setEditing(false)
+    } catch (error) {
+      setProfileError(error.response?.data?.message || 'Unable to save profile.')
+    }
+  }
   return (
     <div className="profile-page">
       <div className="page-heading"><div><p>MY ACCOUNT</p><h1>Profile</h1></div><Button variant="secondary" onClick={() => setEditing(!editing)}>{editing ? 'Cancel' : 'Edit profile'}</Button></div>
@@ -351,14 +451,17 @@ function ProfilePage() {
         </article>
         <article className="profile-details panel">
           <h2>Personal details</h2>
-          <div className="detail-grid">
-            <label>Full name<input defaultValue={user.name} disabled={!editing} /></label>
-            <label>Age<input defaultValue="22" disabled={!editing} /></label>
-            <label className="full">Short bio<textarea defaultValue="Curious learner who enjoys music, travel and thoughtful conversations." disabled={!editing} /></label>
-            <label>Hobbies<input defaultValue="Music, Photography" disabled={!editing} /></label>
-            <label>Interests<input defaultValue="Technology, Art" disabled={!editing} /></label>
-          </div>
-          {editing && <Button onClick={() => setEditing(false)}>Save changes</Button>}
+          {profileError && <div className="form-error" role="alert">{profileError}</div>}
+          <form onSubmit={saveChanges}>
+            <div className="detail-grid">
+              <label>Full name<input defaultValue={user.name} disabled /></label>
+              <label>Date of birth<input name="dateOfBirth" type="date" defaultValue={profile?.dateOfBirth || ''} disabled={!editing} required /></label>
+              <label className="full">Short bio<textarea name="bio" defaultValue={profile?.bio || ''} disabled={!editing} /></label>
+              <label>Hobbies<input name="hobbies" defaultValue={profile?.hobbies || ''} disabled={!editing} /></label>
+              <label>Interests<input name="interests" defaultValue={profile?.interests || ''} disabled={!editing} /></label>
+            </div>
+            {editing && <Button type="submit">Save changes</Button>}
+          </form>
         </article>
       </section>
     </div>
@@ -387,8 +490,169 @@ function SettingsPage() {
   )
 }
 
+function PersonalityQuizPage() {
+  const [questions, setQuestions] = useState([])
+  const [index, setIndex] = useState(0)
+  const [answers, setAnswers] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [complete, setComplete] = useState(false)
+  const user = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
+
+  useEffect(() => {
+    getPersonalityQuestions()
+      .then(setQuestions)
+      .catch(() => setError('Unable to load personality questions.'))
+      .finally(() => setLoading(false))
+  }, [])
+
+  async function saveAndContinue() {
+    if (!user || !questions[index]) return
+    const question = questions[index]
+    const selectedOption = answers[question.id]
+    if (!selectedOption) return
+    const options = JSON.parse(question.optionsJson || '[]')
+    const optionIndex = options.indexOf(selectedOption)
+    const score = options.length > 1 ? ((optionIndex + 1) / options.length) * 100 : 100
+    try {
+      await savePersonalityAnswer(user.id, {
+        questionId: question.id,
+        selectedOption,
+        score: Number(score.toFixed(2)),
+      })
+      if (index === questions.length - 1) {
+        setComplete(true)
+      } else {
+        setIndex(index + 1)
+      }
+    } catch {
+      setError('Unable to save this answer.')
+    }
+  }
+
+  if (loading) return <div className="panel upload-panel">Loading questionnaire...</div>
+  if (error) return <div className="form-error" role="alert">{error}</div>
+  if (complete) {
+    return (
+      <div className="profile-page">
+        <div className="page-heading"><div><p>PERSONALITY QUIZ</p><h1>Questionnaire complete</h1></div></div>
+        <section className="panel upload-panel">
+          <h2>Your character profile is ready</h2>
+          <p className="match-explanation">Your answers are saved. Character matching uses the weighted similarity stored in TwinSpace.</p>
+        </section>
+      </div>
+    )
+  }
+  const question = questions[index]
+  if (!question) return <div className="panel upload-panel">No active questions are available.</div>
+  const options = JSON.parse(question.optionsJson || '[]')
+
+  return (
+    <div className="match-page">
+      <div className="page-heading"><div><p>PERSONALITY QUIZ</p><h1>Discover Your Character Match</h1></div></div>
+      <section className="panel upload-panel">
+        <div className="completion-bar"><span style={{ width: `${((index + 1) / questions.length) * 100}%` }} /></div>
+        <p className="match-explanation">Question {index + 1} of {questions.length}</p>
+        <h2>{question.questionText}</h2>
+        <div className="feature-grid">
+          {options.map(option => (
+            <button
+              type="button"
+              key={option}
+              className={answers[question.id] === option ? 'feature-card btn-selected' : 'feature-card'}
+              onClick={() => setAnswers(current => ({ ...current, [question.id]: option }))}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+        <div className="match-actions">
+          <Button variant="secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>Previous</Button>
+          <Button disabled={!answers[question.id]} onClick={saveAndContinue}>
+            {index === questions.length - 1 ? 'Submit' : 'Next'}
+          </Button>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function SavedMatchesPage() {
+  const [matches, setMatches] = useState([])
+  const [error, setError] = useState('')
+  const user = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
+
+  useEffect(() => {
+    if (user?.id) {
+      getSavedMatches(user.id).then(setMatches).catch(() => setError('Unable to load saved matches.'))
+    }
+  }, [user?.id])
+
+  return (
+    <div className="match-page">
+      <div className="page-heading"><div><p>SAVED PROFILES</p><h1>Saved Matches</h1></div></div>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      {!error && matches.length === 0 && (
+        <section className="panel upload-panel">
+          <h2>No saved matches yet</h2>
+          <p className="match-explanation">Profiles you save will appear here.</p>
+        </section>
+      )}
+      <div className="match-grid">
+        {matches.map(saved => (
+          <MatchCard
+            key={saved.id}
+            match={{
+              id: saved.match.matchedUserId,
+              name: `User ${saved.match.matchedUserId}`,
+              role: 'TwinSpace member',
+              face: saved.match.faceScore,
+              character: saved.match.characterScore,
+              overall: saved.match.overallScore,
+              interests: [],
+              color: '#9568ff',
+            }}
+            saved
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function AdminPage() {
+  const [users, setUsers] = useState([])
+  const [error, setError] = useState('')
+  useEffect(() => {
+    api.get('/api/users')
+      .then(response => setUsers(response.data))
+      .catch(() => setError('Unable to load admin overview.'))
+  }, [])
+  return (
+    <div className="dashboard-page">
+      <div className="page-heading"><div><p>ADMINISTRATION</p><h1>Admin Dashboard</h1></div></div>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      <section className="stats-grid">
+        <StatCard icon={Users} label="Users" value={users.length} />
+        <StatCard icon={ShieldCheck} label="Active users" value={users.filter(user => user.status === 'ACTIVE').length} />
+      </section>
+      <section className="panel upload-panel">
+        <h2>User overview</h2>
+        {users.map(user => (
+          <p key={user.id}>{user.displayName} — {user.email} — {user.status}</p>
+        ))}
+      </section>
+    </div>
+  )
+}
+
 function NotFound() {
   return <div className="not-found"><h1>404</h1><p>This page could not be found.</p><NavLink className="btn btn-primary" to="/">Go home</NavLink></div>
+}
+
+function AdminProtectedRoute({ children }) {
+  const user = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
+  return user?.role === 'ADMIN' ? children : <Navigate to="/dashboard" replace />
 }
 
 function App() {
@@ -405,6 +669,9 @@ function App() {
         <Route path="/face-matches" element={<ProtectedRoute><AppLayout><MatchPage type="face" /></AppLayout></ProtectedRoute>} />
         <Route path="/character-matches" element={<ProtectedRoute><AppLayout><MatchPage type="character" /></AppLayout></ProtectedRoute>} />
         <Route path="/double-matches" element={<ProtectedRoute><AppLayout><MatchPage type="double" /></AppLayout></ProtectedRoute>} />
+        <Route path="/personality-quiz" element={<ProtectedRoute><AppLayout><PersonalityQuizPage /></AppLayout></ProtectedRoute>} />
+        <Route path="/saved-matches" element={<ProtectedRoute><AppLayout><SavedMatchesPage /></AppLayout></ProtectedRoute>} />
+        <Route path="/admin" element={<ProtectedRoute><AdminProtectedRoute><AppLayout><AdminPage /></AppLayout></AdminProtectedRoute></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><AppLayout><ProfilePage /></AppLayout></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><AppLayout><SettingsPage /></AppLayout></ProtectedRoute>} />
         <Route path="*" element={<NotFound />} />

@@ -29,6 +29,7 @@ __pycache__/
 uploads/
 private-photos/
 embeddings/
+ai-service/models/*.onnx
 *.jpg
 *.jpeg
 *.png

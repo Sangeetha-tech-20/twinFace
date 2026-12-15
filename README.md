@@ -68,3 +68,21 @@ uvicorn app.main:app --reload --port 8000
 - MySQL 8.4 installed
 - Git repository initialized
 - GitHub remote intentionally not configured because no repository URL was provided
+
+## MySQL setup
+
+Run the setup script when you know the local MySQL root password:
+
+```powershell
+.\scripts\setup_mysql.ps1 -AppPassword "ChangeMeForLocalOnly123!"
+```
+
+Set the application environment variables from `.env.example` before starting Spring Boot.
+
+## FastAPI face models
+
+```powershell
+cd ai-service
+& ".\.venv\Scripts\python.exe" scripts\download_models.py
+& ".\.venv\Scripts\python.exe" -m uvicorn app.main:app --reload --port 8000
+```

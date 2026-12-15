@@ -11,3 +11,13 @@ def test_health_endpoint():
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_similarity_calculation():
+    response = client.post(
+        "/similarity",
+        json={"embeddingA": [1.0, 0.0], "embeddingB": [1.0, 0.0]},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"similarityScore": 100.0}

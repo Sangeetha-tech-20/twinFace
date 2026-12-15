@@ -81,3 +81,26 @@ Status: Implemented; MySQL credential setup remains environment-specific
 - Production face embeddings
 - Character and double-match calculation algorithms
 - GitHub remote connection
+
+## Phase 4: Authentication
+
+Status: Implemented; real MySQL verification pending
+
+- JWT access tokens
+- Registration and login REST endpoints
+- BCrypt password hashing
+- Stateless security filter chain
+- CORS configuration
+- Protected `/api/**` routes
+- Frontend registration and login API integration
+- Frontend token storage and protected routes
+
+## Phases 5-12
+
+- Profiles and privacy UI/API foundations are implemented.
+- 15-question personality UI and backend question/answer persistence are implemented.
+- Character and double-match similarity services are implemented.
+- Saved matches, admin overview and profile API foundations are implemented.
+- YuNet and SFace face models are downloaded locally and license documentation is present.
+- FastAPI validation, embedding and similarity endpoints are implemented.
+- Real MySQL credentials and end-to-end browser deployment remain environment-specific verification items.
