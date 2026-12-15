@@ -70,3 +70,6 @@
 @media (max-width: 480px) {
   .hero-copy h1 { font-size:44px; }.hero-actions { flex-direction:column; }.hero-actions .btn { width:100%; }.hero-visual { transform:scale(.82); margin-inline:-28px; }.stats-grid { grid-template-columns:1fr; }.topbar-search { display:none; }.page-heading { gap:12px; }.page-heading .btn { min-width:44px; }.panel-heading .btn { display:none; }.twin-preview { height:auto;padding-top:20px; }.overall-ring { width:72px;height:72px;font-size:16px; }
 }
+.detail-grid select { width:100%;min-height:48px;border:1px solid var(--border);border-radius:11px;background:rgba(37,26,61,.48);color:#fff;padding:0 14px;outline:none; }
+.detail-grid select:focus { border-color:#9568ff;box-shadow:0 0 0 3px rgba(149,104,255,.1); }
+.detail-grid select:disabled { opacity:.78; }

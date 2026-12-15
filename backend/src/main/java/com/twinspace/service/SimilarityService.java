@@ -53,6 +53,12 @@ public class SimilarityService {
             if (candidate.getId().equals(requesterId) || candidate.getStatus() != User.UserStatus.ACTIVE) {
                 continue;
             }
+            boolean eligibleForDiscovery = profiles.findByUserId(candidate.getId())
+                .map(profile -> profile.getVisibility() == UserProfile.ProfileVisibility.ELIGIBLE)
+                .orElse(false);
+            if (!eligibleForDiscovery) {
+                continue;
+            }
             List<PersonalityAnswer> candidateAnswers = answers.findByUserId(candidate.getId());
             if (candidateAnswers.isEmpty()) {
                 continue;

@@ -114,30 +114,34 @@ public class UserService {
     @Transactional
     public FaceConsentResponse setConsent(Long userId, boolean granted, String consentVersion) {
         User user = findUser(userId);
-        FaceConsent consent = consents.findTopByUserIdOrderByCreatedAtDesc(userId).orElseGet(FaceConsent::new);
+        FaceConsent latest = consents.findTopByUserIdOrderByCreatedAtDescIdDesc(userId).orElse(null);
+        if (latest != null && latest.isGranted() == granted
+            && latest.getConsentVersion().equals(consentVersion)) {
+            return toConsentResponse(latest);
+        }
+
+        FaceConsent consent = new FaceConsent();
         consent.setUser(user);
         consent.setGranted(granted);
         consent.setConsentVersion(consentVersion);
         Instant now = Instant.now();
         if (granted) {
             consent.setGrantedAt(now);
-            consent.setWithdrawnAt(null);
         } else {
             consent.setWithdrawnAt(now);
         }
         consent = consents.save(consent);
         audit(user, granted ? "FACE_CONSENT_GRANTED" : "FACE_CONSENT_WITHDRAWN",
             "FaceConsent", consent.getId(), "Face processing consent updated");
-        return new FaceConsentResponse(consent.getId(), consent.isGranted(), consent.getConsentVersion(),
-            consent.getGrantedAt(), consent.getWithdrawnAt());
+        return toConsentResponse(consent);
     }
 
     @Transactional(readOnly = true)
     public FaceConsentResponse getConsent(Long userId) {
-        FaceConsent consent = consents.findTopByUserIdOrderByCreatedAtDesc(userId)
-            .orElseThrow(() -> new ResourceNotFoundException("Face consent not found."));
-        return new FaceConsentResponse(consent.getId(), consent.isGranted(), consent.getConsentVersion(),
-            consent.getGrantedAt(), consent.getWithdrawnAt());
+        findUser(userId);
+        return consents.findTopByUserIdOrderByCreatedAtDescIdDesc(userId)
+            .map(this::toConsentResponse)
+            .orElseGet(() -> new FaceConsentResponse(null, false, null, null, null));
     }
 
     private User findUser(Long id) {
@@ -168,5 +172,10 @@ public class UserService {
     private UserPhotoResponse toPhotoResponse(UserPhoto photo) {
         return new UserPhotoResponse(photo.getId(), photo.getContentType(), photo.getFileSize(),
             photo.isActive(), photo.getCreatedAt());
+    }
+
+    private FaceConsentResponse toConsentResponse(FaceConsent consent) {
+        return new FaceConsentResponse(consent.getId(), consent.isGranted(), consent.getConsentVersion(),
+            consent.getGrantedAt(), consent.getWithdrawnAt());
     }
 }

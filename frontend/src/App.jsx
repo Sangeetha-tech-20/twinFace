@@ -14,6 +14,8 @@ import {
   savePersonalityAnswer,
   saveProfile,
   getProfile,
+  getFaceConsent,
+  updateFaceConsent,
 } from './services/twinService'
 import api from './services/api'
 
@@ -151,6 +153,7 @@ function AuthLayout({ mode }) {
             email: data.get('email'),
             password: data.get('password'),
             displayName: data.get('name'),
+            dateOfBirth: data.get('dob'),
           })
         : await loginUser({
             email: data.get('email'),
@@ -486,61 +489,133 @@ function MatchPage({ type }) {
   )
 }
 
+const emptyProfile = {
+  dateOfBirth: '',
+  bio: '',
+  hobbies: '',
+  interests: '',
+  visibility: 'PRIVATE',
+}
+
+const visibilityLabels = {
+  PRIVATE: 'Private',
+  FRIENDS: 'Friends only (not active yet)',
+  ELIGIBLE: 'All eligible users',
+}
+
+function getProfileForm(profile) {
+  return {
+    dateOfBirth: profile?.dateOfBirth || '',
+    bio: profile?.bio || '',
+    hobbies: profile?.hobbies || '',
+    interests: profile?.interests || '',
+    visibility: profile?.visibility || 'PRIVATE',
+  }
+}
+
 function ProfilePage() {
   const [editing, setEditing] = useState(false)
   const storedUser = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
+  const hasUserId = Boolean(storedUser?.id)
   const user = storedUser
-    ? { name: storedUser.displayName, email: storedUser.email }
+    ? { name: storedUser.displayName || 'Member', email: storedUser.email || '' }
     : { name: 'Member', email: '' }
   const [profile, setProfile] = useState(null)
-  const [profileError, setProfileError] = useState('')
+  const [form, setForm] = useState(emptyProfile)
+  const [loading, setLoading] = useState(hasUserId)
+  const [saving, setSaving] = useState(false)
+  const [profileError, setProfileError] = useState(hasUserId ? '' : 'Unable to identify the signed-in user.')
 
   useEffect(() => {
-    if (!storedUser?.id) return
+    let active = true
+    if (!hasUserId) return () => { active = false }
     getProfile(storedUser.id)
-      .then(setProfile)
-      .catch(() => setProfileError('Profile has not been created yet.'))
-  }, [storedUser?.id])
+      .then(saved => {
+        if (!active) return
+        setProfile(saved)
+        setForm(getProfileForm(saved))
+      })
+      .catch(error => {
+        if (!active) return
+        if (error.response?.status === 404) {
+          setProfile(null)
+          setForm(emptyProfile)
+          return
+        }
+        setProfileError(error.response?.data?.message || 'Unable to load your profile.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => { active = false }
+  }, [storedUser?.id, hasUserId])
+
+  function cancelEditing() {
+    setForm(getProfileForm(profile))
+    setProfileError('')
+    setEditing(false)
+  }
 
   async function saveChanges(event) {
     event.preventDefault()
-    if (!storedUser?.id) return
-    const form = new FormData(event.currentTarget)
+    if (!storedUser?.id) {
+      setProfileError('Unable to identify the signed-in user.')
+      return
+    }
+    setSaving(true)
+    setProfileError('')
     try {
-      const saved = await saveProfile(storedUser.id, {
-        dateOfBirth: form.get('dateOfBirth'),
-        bio: form.get('bio'),
-        hobbies: form.get('hobbies'),
-        interests: form.get('interests'),
-        visibility: 'FRIENDS',
-      })
+      const saved = await saveProfile(storedUser.id, form)
       setProfile(saved)
+      setForm(getProfileForm(saved))
       setEditing(false)
     } catch (error) {
       setProfileError(error.response?.data?.message || 'Unable to save profile.')
+    } finally {
+      setSaving(false)
     }
   }
+
   return (
     <div className="profile-page">
-      <div className="page-heading"><div><p>MY ACCOUNT</p><h1>Profile</h1></div><Button variant="secondary" onClick={() => setEditing(!editing)}>{editing ? 'Cancel' : 'Edit profile'}</Button></div>
-      <section className="profile-layout">
+      <div className="page-heading">
+        <div><p>MY ACCOUNT</p><h1>Profile</h1></div>
+        <Button
+          variant="secondary"
+          disabled={loading || saving}
+          onClick={() => editing ? cancelEditing() : setEditing(true)}
+        >
+          {editing ? 'Cancel' : profile ? 'Edit profile' : 'Create profile'}
+        </Button>
+      </div>
+      <section className="profile-layout" aria-busy={loading}>
         <article className="profile-summary panel">
           <Avatar name={user.name} size={112} color="#9568ff" />
           <h2>{user.name}</h2><p>{user.email}</p>
-          <div className="profile-status"><ShieldCheck /> Profile visibility: Friends</div>
+          <div className="profile-status"><ShieldCheck /> Profile visibility: {visibilityLabels[profile?.visibility || form.visibility]}</div>
         </article>
         <article className="profile-details panel">
           <h2>Personal details</h2>
+          {loading && <p role="status">Loading profile...</p>}
+          {!loading && !profile && !profileError && <p role="status">Create your profile to save your personal details.</p>}
           {profileError && <div className="form-error" role="alert">{profileError}</div>}
           <form onSubmit={saveChanges}>
             <div className="detail-grid">
-              <label>Full name<input defaultValue={user.name} disabled /></label>
-              <label>Date of birth<input name="dateOfBirth" type="date" defaultValue={profile?.dateOfBirth || ''} disabled={!editing} required /></label>
-              <label className="full">Short bio<textarea name="bio" defaultValue={profile?.bio || ''} disabled={!editing} /></label>
-              <label>Hobbies<input name="hobbies" defaultValue={profile?.hobbies || ''} disabled={!editing} /></label>
-              <label>Interests<input name="interests" defaultValue={profile?.interests || ''} disabled={!editing} /></label>
+              <label>Full name<input value={user.name} disabled /></label>
+              <label>Date of birth<input name="dateOfBirth" type="date" value={form.dateOfBirth} onChange={event => setForm({ ...form, dateOfBirth: event.target.value })} disabled={!editing || saving} required /></label>
+              <label className="full">Short bio<textarea name="bio" maxLength={500} value={form.bio} onChange={event => setForm({ ...form, bio: event.target.value })} disabled={!editing || saving} /></label>
+              <label>Hobbies<input name="hobbies" maxLength={500} value={form.hobbies} onChange={event => setForm({ ...form, hobbies: event.target.value })} disabled={!editing || saving} /></label>
+              <label>Interests<input name="interests" maxLength={500} value={form.interests} onChange={event => setForm({ ...form, interests: event.target.value })} disabled={!editing || saving} /></label>
+              <label>Profile visibility
+                <select name="visibility" value={form.visibility} onChange={event => setForm({ ...form, visibility: event.target.value })} disabled={!editing || saving}>
+                  <option value="PRIVATE">Private</option>
+                  <option value="FRIENDS">Friends only (not active yet)</option>
+                  <option value="ELIGIBLE">All eligible users</option>
+                </select>
+              </label>
             </div>
-            {editing && <Button type="submit">Save changes</Button>}
+            {editing && <Button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save changes'}</Button>}
           </form>
         </article>
       </section>
@@ -549,28 +624,128 @@ function ProfilePage() {
 }
 
 function SettingsPage() {
-  const [consent, setConsent] = useState(true)
-  function confirmAction(message) {
-    if (window.confirm(message)) {
-      window.alert('This action will be completed by the backend privacy API.')
+  const storedUser = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
+  const hasUserId = Boolean(storedUser?.id)
+  const [consent, setConsent] = useState(false)
+  const [consentLoading, setConsentLoading] = useState(hasUserId)
+  const [consentSaving, setConsentSaving] = useState(false)
+  const [consentError, setConsentError] = useState(hasUserId ? '' : 'Unable to identify the signed-in user.')
+  const [profile, setProfile] = useState(null)
+  const [visibility, setVisibility] = useState('PRIVATE')
+  const [profileLoading, setProfileLoading] = useState(hasUserId)
+  const [visibilitySaving, setVisibilitySaving] = useState(false)
+  const [profileError, setProfileError] = useState(hasUserId ? '' : 'Unable to identify the signed-in user.')
+  const consentVersion = 'v1'
+
+  useEffect(() => {
+    let active = true
+    if (!hasUserId) return () => { active = false }
+
+    getFaceConsent(storedUser.id)
+      .then(result => {
+        if (active) setConsent(result.granted)
+      })
+      .catch(error => {
+        if (active) setConsentError(error.response?.data?.message || 'Unable to load face consent.')
+      })
+      .finally(() => {
+        if (active) setConsentLoading(false)
+      })
+
+    getProfile(storedUser.id)
+      .then(result => {
+        if (!active) return
+        setProfile(result)
+        setVisibility(result.visibility)
+      })
+      .catch(error => {
+        if (!active) return
+        if (error.response?.status === 404) {
+          setProfile(null)
+          setVisibility('PRIVATE')
+          return
+        }
+        setProfileError(error.response?.data?.message || 'Unable to load profile visibility.')
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false)
+      })
+
+    return () => { active = false }
+  }, [storedUser?.id, hasUserId])
+
+  async function changeConsent(event) {
+    if (!storedUser?.id) return
+    setConsentSaving(true)
+    setConsentError('')
+    try {
+      const result = await updateFaceConsent(storedUser.id, event.target.checked, consentVersion)
+      setConsent(result.granted)
+    } catch (error) {
+      setConsentError(error.response?.data?.message || 'Unable to update face consent.')
+    } finally {
+      setConsentSaving(false)
     }
   }
+
+  async function saveVisibility() {
+    if (!storedUser?.id || !profile) return
+    setVisibilitySaving(true)
+    setProfileError('')
+    try {
+      const updated = await saveProfile(storedUser.id, {
+        dateOfBirth: profile.dateOfBirth,
+        bio: profile.bio,
+        hobbies: profile.hobbies,
+        interests: profile.interests,
+        visibility,
+      })
+      setProfile(updated)
+      setVisibility(updated.visibility)
+    } catch (error) {
+      setProfileError(error.response?.data?.message || 'Unable to update profile visibility.')
+    } finally {
+      setVisibilitySaving(false)
+    }
+  }
+
   return (
     <div className="settings-page">
       <div className="page-heading"><div><p>ACCOUNT SAFETY</p><h1>Privacy Settings</h1></div></div>
       <div className="settings-layout">
-        <section className="settings-section panel"><h2><ShieldCheck /> Face privacy</h2>
-          <label className="toggle-row"><div><strong>Face matching consent</strong><p>Allow eligible users to be compared with my profile.</p></div><input type="checkbox" checked={consent} onChange={() => setConsent(!consent)} /></label>
-          <Button variant="secondary" onClick={() => confirmAction('Delete all uploaded photos?')}>Delete uploaded photos</Button>
-          <Button variant="danger" onClick={() => confirmAction('Delete all face embeddings?')}>Delete face embeddings</Button>
+        <section className="settings-section panel">
+          <h2><ShieldCheck /> Face privacy</h2>
+          <label className="toggle-row">
+            <div><strong>Face matching consent</strong><p>Face processing is not connected yet. This setting records your preference; no photo is uploaded or analyzed.</p></div>
+            <input type="checkbox" aria-label="Face matching consent" checked={consent} disabled={consentLoading || consentSaving} onChange={changeConsent} />
+          </label>
+          {consentLoading && <p role="status">Loading consent...</p>}
+          {consentError && <div className="form-error" role="alert">{consentError}</div>}
+          <p>Consent record version: {consentVersion}</p>
         </section>
-        <section className="settings-section panel"><h2><User /> Visibility</h2>
-          <label>Profile visibility<select><option>Friends only</option><option>All eligible users</option><option>Private</option></select></label>
-          <label>Match discovery<select><option>Opted in</option><option>Opted out</option></select></label>
+        <section className="settings-section panel">
+          <h2><User /> Visibility</h2>
+          <label>Profile visibility
+            <select aria-label="Profile visibility" value={visibility} disabled={profileLoading || !profile || visibilitySaving} onChange={event => setVisibility(event.target.value)}>
+              <option value="FRIENDS">Friends only (not active yet)</option>
+              <option value="ELIGIBLE">All eligible users</option>
+              <option value="PRIVATE">Private</option>
+            </select>
+          </label>
+          {profileLoading && <p role="status">Loading visibility...</p>}
+          {!profileLoading && !profile && <p>Create a profile before changing its visibility.</p>}
+          <p>Friends-only discovery is not active until friend connections are implemented; those profiles stay out of recommendations.</p>
+          {profileError && <div className="form-error" role="alert">{profileError}</div>}
+          <Button variant="secondary" disabled={!profile || profileLoading || visibilitySaving || visibility === profile?.visibility} onClick={saveVisibility}>
+            {visibilitySaving ? 'Saving...' : 'Save visibility'}
+          </Button>
         </section>
-        <section className="settings-section panel"><h2><Settings /> Account</h2>
-          <Button variant="secondary" onClick={() => confirmAction('Change your password?')}>Change password</Button>
-          <Button variant="danger" onClick={() => confirmAction('Delete your account permanently?')}>Delete account</Button>
+        <section className="settings-section panel">
+          <h2><Settings /> Data &amp; account</h2>
+          <h3>Photos and face data</h3>
+          <p>Photo upload, storage, and deletion are not connected yet. Choosing a photo on the match page only shows a local preview.</p>
+          <h3>Account controls</h3>
+          <p>Password changes and account deletion are not available yet.</p>
         </section>
       </div>
     </div>

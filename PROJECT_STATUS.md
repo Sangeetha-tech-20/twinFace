@@ -124,9 +124,30 @@ Status: Completed and verified
 - Logout removes the token from browser storage; access tokens remain valid until expiry.
 - Server-side token revocation is not implemented.
 
-## Phases 5-12
+## Phase 5: Profile & Privacy
 
-- Profiles and privacy UI/API foundations are implemented.
+Status: Core profile and consent features completed and verified
+
+- Profile create/read/update API is connected to the profile page.
+- Personal details and visibility are editable and retained across page loads.
+- Profile API validation enforces 18+ and field-size limits.
+- Registration requires a valid date of birth, rejects users under 18, and creates a private profile.
+- Privacy settings persist face-consent grants and withdrawals through the backend.
+- Consent defaults to denied and each state change is retained as a separate record.
+- Private photo storage keys are never included in photo API responses.
+- Profiles are discoverable only with `ELIGIBLE` visibility; private and friends-only profiles are excluded.
+- Maven tests: 19 passed, 0 failures; frontend tests: 4 passed; lint and production build passed.
+- Real MySQL verification passed for age-checked registration, default-private profile creation, consent grant/withdrawal, and private storage-key response handling.
+
+### Remaining Privacy Work
+
+- Face processing is not connected to the app yet; consent is recorded, but no photo is uploaded or analyzed.
+- Photo selection is a local preview; actual upload, private file storage, and file/embedding deletion need a storage integration.
+- Friends-only matching stays unavailable until friend relationships are implemented.
+- Password changes and account deletion are not yet available.
+
+## Phases 6-12
+
 - 15-question personality UI and backend question/answer persistence are implemented.
 - Character and double-match similarity services are implemented.
 - Saved matches, admin overview and profile API foundations are implemented.

@@ -1,6 +1,7 @@
 package com.twinspace.security;
 
 import com.twinspace.domain.User;
+import com.twinspace.repository.UserProfileRepository;
 import com.twinspace.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +31,9 @@ class SecurityAuthorizationTest {
     private UserRepository users;
 
     @Autowired
+    private UserProfileRepository profiles;
+
+    @Autowired
     private JwtService jwtService;
 
     @Autowired
@@ -46,12 +50,14 @@ class SecurityAuthorizationTest {
         mvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"email":"new-user@example.com","password":"password123","displayName":"New User"}
+                    {"email":"new-user@example.com","password":"password123","displayName":"New User","dateOfBirth":"2000-01-01"}
                     """))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.accessToken").isNotEmpty())
             .andExpect(jsonPath("$.tokenType").value("Bearer"))
             .andExpect(jsonPath("$.user.email").value("new-user@example.com"));
+        User registered = users.findByEmailIgnoreCase("new-user@example.com").orElseThrow();
+        org.junit.jupiter.api.Assertions.assertTrue(profiles.findByUserId(registered.getId()).isPresent());
 
         mvc.perform(post("/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)

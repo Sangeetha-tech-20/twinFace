@@ -1,17 +1,20 @@
 package com.twinspace.service;
 
 import com.twinspace.domain.User;
+import com.twinspace.domain.UserProfile;
 import com.twinspace.dto.AuthRequest;
 import com.twinspace.dto.AuthResponse;
 import com.twinspace.dto.RegisterRequest;
 import com.twinspace.exception.UnauthorizedException;
 import com.twinspace.repository.UserRepository;
+import com.twinspace.repository.UserProfileRepository;
 import com.twinspace.security.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.util.Optional;
+import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -19,6 +22,7 @@ import static org.mockito.Mockito.*;
 
 class AuthServiceTest {
     private UserRepository users;
+    private UserProfileRepository profiles;
     private BCryptPasswordEncoder passwordEncoder;
     private JwtService jwtService;
     private AuthService service;
@@ -26,11 +30,12 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         users = mock(UserRepository.class);
+        profiles = mock(UserProfileRepository.class);
         passwordEncoder = new BCryptPasswordEncoder();
         jwtService = mock(JwtService.class);
         when(jwtService.generateToken(any(User.class))).thenReturn("signed-token");
         when(jwtService.getExpirationMs()).thenReturn(3_600_000L);
-        service = new AuthService(users, passwordEncoder, jwtService);
+        service = new AuthService(users, profiles, passwordEncoder, jwtService);
     }
 
     @Test
@@ -43,13 +48,26 @@ class AuthServiceTest {
         });
 
         AuthResponse response = service.register(
-            new RegisterRequest(" Person@Example.com ", "password123", "Person"));
+            new RegisterRequest(" Person@Example.com ", "password123", "Person", LocalDate.of(2000, 1, 1)));
 
         assertEquals("signed-token", response.accessToken());
         assertEquals("person@example.com", response.user().email());
         verify(users).save(argThat(user -> user.getPasswordHash() != null
             && passwordEncoder.matches("password123", user.getPasswordHash())
             && !user.getPasswordHash().equals("password123")));
+        verify(profiles).save(argThat(profile -> profile.getUser().getId().equals(7L)
+            && profile.getDateOfBirth().equals(LocalDate.of(2000, 1, 1))));
+    }
+
+    @Test
+    void registerRejectsUsersUnder18() {
+        when(users.existsByEmailIgnoreCase("minor@example.com")).thenReturn(false);
+
+        assertThrows(com.twinspace.exception.ValidationException.class, () -> service.register(
+            new RegisterRequest("minor@example.com", "password123", "Minor",
+                LocalDate.now().minusYears(17))));
+        verify(users, never()).save(any());
+        verify(profiles, never()).save(any());
     }
 
     @Test

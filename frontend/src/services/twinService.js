@@ -39,3 +39,17 @@ export async function saveProfile(userId, profile) {
   const { data } = await api.put(`/api/users/${userId}/profile`, profile)
   return data
 }
+
+export async function getFaceConsent(userId) {
+  const { data } = await api.get(`/api/users/${userId}/face-consent`)
+  return data
+}
+
+export async function updateFaceConsent(userId, granted, consentVersion) {
+  const path = `/api/users/${userId}/face-consent`
+  const request = { consentVersion }
+  const { data } = granted
+    ? await api.put(path, request)
+    : await api.delete(path, { data: request })
+  return data
+}
