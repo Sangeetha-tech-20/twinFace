@@ -79,6 +79,7 @@ function LandingPage() {
             <p className="privacy-note"><ShieldCheck size={16} /> Consent-based matching. No identity verification.</p>
           </div>
           <div className="hero-visual" aria-label="TwinSpace matching preview">
+            <div className="demo-preview-label">DEMO PREVIEW</div>
             <div className="orbit orbit-one" />
             <div className="orbit orbit-two" />
             <div className="portrait portrait-left"><Avatar name="A" color="#a982ff" size={128} /></div>
@@ -232,6 +233,8 @@ const navItems = [
 function AppLayout({ children }) {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [search, setSearch] = useState('')
   const navigate = useNavigate()
   const location = useLocation()
   const storedUser = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
@@ -266,8 +269,29 @@ function AppLayout({ children }) {
       <div className="workspace">
         <header className="topbar">
           <button className="mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu /></button>
-          <div className="topbar-search"><Search /><input aria-label="Search matches" placeholder="Search matches..." /></div>
-          <button className="icon-button" aria-label="Notifications"><Bell /><span /></button>
+          <div className="topbar-search">
+            <Search />
+            <input
+              aria-label="Search matches"
+              placeholder="Search matches..."
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === 'Enter' && search.trim()) {
+                  navigate('/double-matches')
+                }
+              }}
+            />
+          </div>
+          <div className="notification-wrap">
+            <button className="icon-button" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell /><span /></button>
+            {notificationsOpen && (
+              <div className="notification-menu" role="status">
+                <strong>Notifications</strong>
+                <p>You have no new notifications.</p>
+              </div>
+            )}
+          </div>
           <NavLink to="/profile" className="topbar-user"><Avatar name={user.name} size={38} /><div><strong>{user.name}</strong><small>Member</small></div></NavLink>
         </header>
         <main className="page-content" key={location.pathname}>{children}</main>
@@ -285,6 +309,7 @@ function StatCard({ icon: Icon, label, value, change }) {
 }
 
 function MatchCard({ match, type = 'double', saved = false, onSave }) {
+  const navigate = useNavigate()
   const [isSaved, setIsSaved] = useState(saved)
   function save() {
     setIsSaved(!isSaved)
@@ -303,7 +328,7 @@ function MatchCard({ match, type = 'double', saved = false, onSave }) {
         {type === 'face' ? 'Estimated visual resemblance' : type === 'character' ? 'Shared preferences and interests' : 'Visual and character compatibility'}
       </p>
       <div className="match-actions">
-        <Button variant="secondary" onClick={() => window.alert(`Viewing ${match.name}'s demo profile`)}>View profile</Button>
+        <Button variant="secondary" onClick={() => navigate('/profile')}>View profile</Button>
         <button className={isSaved ? 'save-button saved' : 'save-button'} onClick={save} aria-label={isSaved ? 'Remove saved match' : 'Save match'}><Heart fill={isSaved ? 'currentColor' : 'none'} /></button>
       </div>
       {type === 'double' && <p className="face-disclaimer">Visual scores estimate resemblance only. This is not identity verification.</p>}
@@ -313,19 +338,43 @@ function MatchCard({ match, type = 'double', saved = false, onSave }) {
 
 function Dashboard() {
   const navigate = useNavigate()
+  const user = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
+  const [characterCount, setCharacterCount] = useState(0)
+  const [doubleCount, setDoubleCount] = useState(0)
+  const [savedCount, setSavedCount] = useState(0)
+  const [recentMatches, setRecentMatches] = useState([])
+
+  useEffect(() => {
+    if (!user?.id) return
+    getCharacterMatches(user.id).then(matches => setCharacterCount(matches.length)).catch(() => setCharacterCount(0))
+    getDoubleMatches(user.id).then(matches => {
+      setDoubleCount(matches.length)
+      setRecentMatches(matches.slice(0, 3))
+    }).catch(() => setDoubleCount(0))
+    getSavedMatches(user.id).then(matches => setSavedCount(matches.length)).catch(() => setSavedCount(0))
+  }, [user?.id])
+
   return (
     <div className="dashboard-page">
       <div className="page-heading"><div><p>MONDAY, DECEMBER 14</p><h1>Welcome back!</h1></div><Button onClick={() => navigate('/face-matches')}><Sparkles size={18} /> Find matches</Button></div>
       <section className="stats-grid">
-        <StatCard icon={ScanFace} label="Face matches" value="12" />
-        <StatCard icon={Brain} label="Character matches" value="18" />
-        <StatCard icon={Sparkles} label="Double matches" value="8" />
-        <StatCard icon={Heart} label="Saved matches" value="3" />
+        <StatCard icon={ScanFace} label="Face matches" value="0" />
+        <StatCard icon={Brain} label="Character matches" value={characterCount} />
+        <StatCard icon={Sparkles} label="Double matches" value={doubleCount} />
+        <StatCard icon={Heart} label="Saved matches" value={savedCount} />
       </section>
       <section className="dashboard-grid">
         <article className="panel digital-twin-panel">
           <div className="panel-heading"><div><p>MY DIGITAL TWIN</p><h2>Closest overall match</h2></div><Button variant="secondary" onClick={() => navigate('/double-matches')}>View all</Button></div>
-          <div className="twin-preview"><Avatar name="M" color="#f0a0cf" size={92} /><div><span className="best-match">BEST MATCH</span><h3>Meera</h3><p>Book lover • Art • Coffee</p></div><div className="overall-ring">88%</div></div>
+          {recentMatches.length > 0 ? (
+            <div className="twin-preview">
+              <Avatar name={recentMatches[0].displayName} color="#f0a0cf" size={92} />
+              <div><span className="best-match">BEST MATCH</span><h3>{recentMatches[0].displayName}</h3><p>{recentMatches[0].sharedInterests?.join(' • ') || 'TwinSpace member'}</p></div>
+              <div className="overall-ring">{Math.round(recentMatches[0].overallScore)}%</div>
+            </div>
+          ) : (
+            <div className="twin-preview"><div><h3>No digital twin yet</h3><p>Complete the quiz to calculate an overall match.</p></div></div>
+          )}
         </article>
         <article className="panel completion-panel">
           <div className="panel-heading"><div><p>PROFILE</p><h2>Completion</h2></div><strong>75%</strong></div>
@@ -336,7 +385,30 @@ function Dashboard() {
       </section>
       <section>
         <div className="panel-heading recent-heading"><div><p>DISCOVER</p><h2>Recent matches</h2></div></div>
-        <div className="match-grid">{demoMatches.slice(0, 3).map(match => <MatchCard key={match.id} match={match} />)}</div>
+        {recentMatches.length === 0 ? (
+          <section className="panel upload-panel">
+            <h3>No recent matches yet</h3>
+            <p className="match-explanation">Complete the personality quiz to generate character matches.</p>
+          </section>
+        ) : (
+          <div className="match-grid">
+            {recentMatches.map(match => (
+              <MatchCard
+                key={match.matchedUserId}
+                match={{
+                  id: match.matchedUserId,
+                  name: match.displayName,
+                  role: 'TwinSpace member',
+                  face: match.faceScore,
+                  character: match.characterScore,
+                  overall: match.overallScore,
+                  interests: match.sharedInterests || [],
+                  color: '#9568ff',
+                }}
+              />
+            ))}
+          </div>
+        )}
       </section>
     </div>
   )
@@ -350,6 +422,7 @@ function MatchPage({ type }) {
   const [apiMatches, setApiMatches] = useState([])
   const [matchError, setMatchError] = useState('')
   const [photoPreview, setPhotoPreview] = useState('')
+  const [hasConsent, setHasConsent] = useState(false)
   const user = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
   useEffect(() => {
     if (!user?.id || isFace) return
@@ -383,7 +456,14 @@ function MatchPage({ type }) {
               />
             </label>
           </div>
-          <label className="check-label consent-check"><input type="checkbox" /> I consent to temporary face processing for similarity matching.</label>
+          <label className="check-label consent-check"><input type="checkbox" checked={hasConsent} onChange={event => setHasConsent(event.target.checked)} /> I consent to temporary face processing for similarity matching.</label>
+          <Button
+            type="button"
+            disabled={!photoPreview || !hasConsent}
+            onClick={() => setMatchError('Face processing will start after the FastAPI integration is available.')}
+          >
+            Find My Look-Alike
+          </Button>
           <p className="face-disclaimer">Face matching estimates visual resemblance only. It does not identify a person or prove a relationship.</p>
         </article>
       )}
@@ -470,20 +550,27 @@ function ProfilePage() {
 
 function SettingsPage() {
   const [consent, setConsent] = useState(true)
+  function confirmAction(message) {
+    if (window.confirm(message)) {
+      window.alert('This action will be completed by the backend privacy API.')
+    }
+  }
   return (
     <div className="settings-page">
       <div className="page-heading"><div><p>ACCOUNT SAFETY</p><h1>Privacy Settings</h1></div></div>
       <div className="settings-layout">
         <section className="settings-section panel"><h2><ShieldCheck /> Face privacy</h2>
           <label className="toggle-row"><div><strong>Face matching consent</strong><p>Allow eligible users to be compared with my profile.</p></div><input type="checkbox" checked={consent} onChange={() => setConsent(!consent)} /></label>
-          <Button variant="secondary">Delete uploaded photos</Button><Button variant="danger">Delete face embeddings</Button>
+          <Button variant="secondary" onClick={() => confirmAction('Delete all uploaded photos?')}>Delete uploaded photos</Button>
+          <Button variant="danger" onClick={() => confirmAction('Delete all face embeddings?')}>Delete face embeddings</Button>
         </section>
         <section className="settings-section panel"><h2><User /> Visibility</h2>
           <label>Profile visibility<select><option>Friends only</option><option>All eligible users</option><option>Private</option></select></label>
           <label>Match discovery<select><option>Opted in</option><option>Opted out</option></select></label>
         </section>
         <section className="settings-section panel"><h2><Settings /> Account</h2>
-          <Button variant="secondary">Change password</Button><Button variant="danger">Delete account</Button>
+          <Button variant="secondary" onClick={() => confirmAction('Change your password?')}>Change password</Button>
+          <Button variant="danger" onClick={() => confirmAction('Delete your account permanently?')}>Delete account</Button>
         </section>
       </div>
     </div>

@@ -52,6 +52,11 @@
 .upload-label { margin-top:12px; position:relative; cursor:pointer; }
 .upload-label input { position:absolute; inset:0; opacity:0; cursor:pointer; }
 .photo-preview { width:180px; height:180px; object-fit:cover; border-radius:18px; border:1px solid var(--border); }
+.demo-preview-label { position:absolute; top:18px; left:50%; transform:translateX(-50%); z-index:6; color:var(--lavender); font-size:9px; letter-spacing:.14em; font-weight:800; }
+.notification-wrap { position:relative; }
+.notification-menu { position:absolute; right:0; top:52px; width:240px; border:1px solid var(--border); border-radius:12px; background:#251a3d; padding:14px; box-shadow:0 16px 40px rgba(0,0,0,.32); z-index:40; }
+.notification-menu strong { font-size:13px; }
+.notification-menu p { color:var(--muted); font-size:12px; margin:8px 0 0; }
 
 @media (max-width: 1050px) {
   .hero-section { grid-template-columns: 1fr .85fr; }.portrait-left { left:0; }.portrait-right { right:0; }.steps-grid { grid-template-columns: repeat(2,1fr); }.feature-grid { grid-template-columns: repeat(2,1fr); }.stats-grid { grid-template-columns: repeat(2,1fr); }.match-grid { grid-template-columns: repeat(2,1fr); }.settings-layout { grid-template-columns:1fr 1fr; }
