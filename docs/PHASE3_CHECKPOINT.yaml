@@ -1,0 +1,25 @@
+phase: "3"
+title: "Backend APIs and MySQL database"
+status: completed
+completed_tasks:
+  - Configure environment-based MySQL datasource
+  - Create JPA entities and relationships
+  - Create repositories
+  - Create service and REST controller layers
+  - Create validated DTO request and response models
+  - Add centralized exception handling
+  - Add Flyway migration and indexes
+  - Add OpenAPI documentation
+  - Add health endpoint
+  - Add password hashing and privacy-safe response mappings
+  - Add service and API tests
+not_in_phase:
+  - JWT and authentication
+  - Face model processing
+  - Character similarity calculation
+  - Double-match algorithm
+verification:
+  maven_tests: 4
+  maven_failures: 0
+  maven_errors: 0
+  maven_skipped: 0

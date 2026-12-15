@@ -51,4 +51,33 @@ Status: Implemented; backend integration pending
 - Match profiles are synthetic demo profiles and are labeled in the matching pages.
 - Saved matches persist in browser local storage.
 - Production API integration remains pending.
+
+## Phase 3: Backend APIs and MySQL Database
+
+Status: Implemented; MySQL credential setup remains environment-specific
+
+### Completed
+
+- Java 25 Spring Boot backend foundation preserved
+- Environment-variable MySQL configuration
+- Flyway migration for the Phase 3 schema
+- 15 demo personality questions in the migration
+- JPA entities and repositories for users, profiles, photos, consent, questions, answers, matches, saved matches, blocks, reports and audit logs
+- User/profile/photo/consent services
+- Personality, matching, saved-match, safety and audit services
+- REST controllers and validated request/response DTOs
+- BCrypt password hashing
+- Central exception handling
+- OpenAPI/Swagger configuration
+- Health endpoint
+- Database indexes and constraints
+- User password hashing service tests
+- Health API test
+
+### Not Implemented in This Phase
+
+- Authentication and JWT
+- AI face processing
+- Production face embeddings
+- Character and double-match calculation algorithms
 - GitHub remote connection
