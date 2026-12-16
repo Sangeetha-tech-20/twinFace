@@ -7,7 +7,6 @@ import com.twinspace.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -209,7 +208,7 @@ public class PersonalityAndMatchService {
 
     private MatchResultResponse toMatch(MatchResult match) {
         return new MatchResultResponse(match.getId(), match.getRequester().getId(), match.getMatchedUser().getId(),
-            match.getMatchType().name(), match.getFaceScore(), match.getCharacterScore(),
+            match.getMatchedUser().getDisplayName(), match.getMatchType().name(), match.getFaceScore(), match.getCharacterScore(),
             match.getOverallScore(), match.getExplanation(), match.getCreatedAt());
     }
 }

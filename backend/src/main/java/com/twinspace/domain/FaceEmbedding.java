@@ -1,10 +1,13 @@
 package com.twinspace.domain;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+
+import java.sql.Types;
 import java.time.Instant;
 
 @Entity
-@Table(name = "face_embeddings")
+@Table(name = "face_embeddings", indexes = @Index(name = "idx_face_embeddings_active", columnList = "active"))
 public class FaceEmbedding extends BaseEntity {
     @OneToOne(optional = false)
     @JoinColumn(name = "user_id", nullable = false, unique = true)
@@ -21,6 +24,10 @@ public class FaceEmbedding extends BaseEntity {
 
     @Column(name = "vector_hash", nullable = false, length = 128)
     private String vectorHash;
+
+    @JdbcTypeCode(Types.LONGVARBINARY)
+    @Column(name = "encrypted_vector")
+    private byte[] encryptedVector;
 
     @Column(nullable = false)
     private boolean active = true;
@@ -41,6 +48,8 @@ public class FaceEmbedding extends BaseEntity {
     public void setModelVersion(String modelVersion) { this.modelVersion = modelVersion; }
     public String getVectorHash() { return vectorHash; }
     public void setVectorHash(String vectorHash) { this.vectorHash = vectorHash; }
+    public byte[] getEncryptedVector() { return encryptedVector; }
+    public void setEncryptedVector(byte[] encryptedVector) { this.encryptedVector = encryptedVector; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
     public Instant getCreatedAt() { return createdAt; }

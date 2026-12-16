@@ -3,6 +3,7 @@ package com.twinspace.exception;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -39,6 +40,19 @@ public class GlobalExceptionHandler {
     ResponseEntity<ApiError> handleValidation(ValidationException exception) {
         return ResponseEntity.badRequest()
             .body(error(HttpStatus.BAD_REQUEST, exception.getMessage(), Map.of()));
+    }
+
+    @ExceptionHandler(FaceServiceException.class)
+    ResponseEntity<ApiError> handleFaceService(FaceServiceException exception) {
+        return ResponseEntity.status(exception.getStatus())
+            .body(error(exception.getStatus(), exception.getMessage(), Map.of()));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<ApiError> handleUploadTooLarge(MaxUploadSizeExceededException exception) {
+        HttpStatus payloadTooLarge = HttpStatus.valueOf(413);
+        return ResponseEntity.status(payloadTooLarge)
+            .body(error(payloadTooLarge, "Image exceeds the 10 MB limit.", Map.of()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

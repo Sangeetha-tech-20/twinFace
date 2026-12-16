@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
-import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import {
+  BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams,
+} from 'react-router-dom'
 import {
   ArrowRight, Bell, ChevronDown, Heart, LayoutDashboard, LogOut, Menu,
   Search, ShieldCheck, Sparkles, Upload, User, Users, X, Brain, ScanFace, Settings,
@@ -7,24 +9,64 @@ import {
 import './App.css'
 import { loginUser, registerUser } from './services/authService'
 import {
-  getCharacterMatches,
-  getDoubleMatches,
+  calculateCharacterMatches,
+  calculateDoubleMatches,
+  getDashboard,
+  getMatches,
   getPersonalityQuestions,
   getPersonalityAnswers,
   getSavedMatches,
+  saveMatch,
+  removeSavedMatch,
   savePersonalityAnswer,
   saveProfile,
   getProfile,
   getFaceConsent,
+  getFacePhoto,
+  findFaceMatches,
   updateFaceConsent,
+  saveFacePhoto,
+  deleteFacePhoto,
 } from './services/twinService'
 import api from './services/api'
 
-const demoMatches = [
-  { id: 1, name: 'Aarav', role: 'Creative explorer', face: 92, character: 81, overall: 85, interests: ['Music', 'Travel', 'Photography'], color: '#bfa1ff' },
-  { id: 2, name: 'Meera', role: 'Book lover', face: 87, character: 89, overall: 88, interests: ['Reading', 'Art', 'Coffee'], color: '#f0a0cf' },
-  { id: 3, name: 'Kiran', role: 'Fitness enthusiast', face: 79, character: 84, overall: 82, interests: ['Fitness', 'Tech', 'Travel'], color: '#77b8ff' },
-]
+const FacePhotoContext = createContext(null)
+
+function FacePhotoProvider({ children }) {
+  const [photo, setPhoto] = useState(null)
+  const photoRef = useRef(null)
+
+  const clearPhoto = useCallback((ownerId) => {
+    const current = photoRef.current
+    if (!current || (ownerId && current.ownerId !== ownerId)) return
+    URL.revokeObjectURL(current.previewUrl)
+    photoRef.current = null
+    setPhoto(null)
+  }, [])
+
+  const selectPhoto = useCallback((ownerId, file, photoId = null) => {
+    clearPhoto()
+    if (!file) return
+    const nextPhoto = {
+      ownerId,
+      file,
+      photoId,
+      previewUrl: URL.createObjectURL(file),
+    }
+    photoRef.current = nextPhoto
+    setPhoto(nextPhoto)
+  }, [clearPhoto])
+
+  useEffect(() => () => {
+    if (photoRef.current) URL.revokeObjectURL(photoRef.current.previewUrl)
+  }, [])
+
+  return (
+    <FacePhotoContext.Provider value={{ photo, selectPhoto, clearPhoto }}>
+      {children}
+    </FacePhotoContext.Provider>
+  )
+}
 
 function Brand({ compact = false }) {
   return (
@@ -235,20 +277,49 @@ const navItems = [
 ]
 
 function AppLayout({ children }) {
+  const { photo, clearPhoto } = useContext(FacePhotoContext)
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
-  const [search, setSearch] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const search = searchParams.get('search') || ''
   const navigate = useNavigate()
   const location = useLocation()
   const storedUser = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
   const user = storedUser ? { name: storedUser.displayName, email: storedUser.email } : { name: 'Member' }
   const isAdmin = storedUser?.role === 'ADMIN'
 
+  useEffect(() => {
+    if (photo && photo.ownerId !== storedUser?.id) {
+      clearPhoto()
+    }
+  }, [photo, clearPhoto, storedUser?.id])
+
   function logout() {
+    clearPhoto()
     localStorage.removeItem('twinspace_access_token')
     localStorage.removeItem('twinspace_user')
     navigate('/login')
+  }
+
+  function updateSearch(event) {
+    const value = event.target.value
+    const nextParams = new URLSearchParams(searchParams)
+    if (value.trim()) {
+      nextParams.set('search', value)
+    } else {
+      nextParams.delete('search')
+    }
+    setSearchParams(nextParams, { replace: true })
+  }
+
+  function submitSearch(event) {
+    if (event.key !== 'Enter' || !search.trim()) return
+    const searchableRoutes = ['/face-matches', '/character-matches', '/double-matches', '/saved-matches']
+    if (!searchableRoutes.includes(location.pathname)) {
+      const query = encodeURIComponent(search.trim())
+      navigate({ pathname: '/double-matches', search: `?search=${query}` })
+    }
   }
 
   return (
@@ -279,12 +350,8 @@ function AppLayout({ children }) {
               aria-label="Search matches"
               placeholder="Search matches..."
               value={search}
-              onChange={event => setSearch(event.target.value)}
-              onKeyDown={event => {
-                if (event.key === 'Enter' && search.trim()) {
-                  navigate('/double-matches')
-                }
-              }}
+              onChange={updateSearch}
+              onKeyDown={submitSearch}
             />
           </div>
           <div className="notification-wrap">
@@ -312,14 +379,24 @@ function StatCard({ icon: Icon, label, value, change }) {
   return <article className="stat-card"><div className="stat-icon"><Icon /></div><div><p>{label}</p><strong>{value}</strong>{change && <small>{change}</small>}</div></article>
 }
 
-function MatchCard({ match, type = 'double', saved = false, onSave }) {
-  const navigate = useNavigate()
-  const [isSaved, setIsSaved] = useState(saved)
+function MatchCard({ match, matchResultId, type = 'double', saved = false, onSave }) {
+  const [isSaving, setIsSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const isSaved = saved
   const sharedTraits = match.sharedTraits || []
   const differentTraits = match.differentTraits || []
-  function save() {
-    setIsSaved(!isSaved)
-    onSave?.(match.id)
+
+  async function save() {
+    if (!onSave || !matchResultId || isSaving) return
+    setIsSaving(true)
+    setSaveError('')
+    try {
+      await onSave(matchResultId, isSaved)
+    } catch {
+      setSaveError('Unable to update saved match. Please try again.')
+    } finally {
+      setIsSaving(false)
+    }
   }
   return (
     <article className="match-card">
@@ -334,77 +411,130 @@ function MatchCard({ match, type = 'double', saved = false, onSave }) {
         {type === 'face'
           ? 'Estimated visual resemblance'
           : type === 'character'
-            ? `Shared preference categories: ${sharedTraits.join(', ') || 'None yet'}. Different preferences: ${differentTraits.join(', ') || 'None reported'}.`
+            ? sharedTraits.length || differentTraits.length
+              ? `Shared preference categories: ${sharedTraits.join(', ') || 'None yet'}. Different preferences: ${differentTraits.join(', ') || 'None reported'}.`
+              : 'Personality answer compatibility'
             : 'Visual and character compatibility'}
       </p>
       <div className="match-actions">
-        <Button variant="secondary" onClick={() => navigate('/profile')}>View profile</Button>
-        <button className={isSaved ? 'save-button saved' : 'save-button'} onClick={save} aria-label={isSaved ? 'Remove saved match' : 'Save match'}><Heart fill={isSaved ? 'currentColor' : 'none'} /></button>
+        <Button variant="secondary" disabled title="Viewing other profiles is not available yet">View profile</Button>
+        <button className={isSaved ? 'save-button saved' : 'save-button'} onClick={save} disabled={!onSave || !matchResultId || isSaving} aria-label={isSaved ? 'Remove saved match' : 'Save match'}><Heart fill={isSaved ? 'currentColor' : 'none'} /></button>
       </div>
+      {saveError && <p className="form-error" role="alert">{saveError}</p>}
       {type === 'double' && <p className="face-disclaimer">Visual scores estimate resemblance only. This is not identity verification.</p>}
     </article>
   )
 }
 
+function matchesSearch(match, searchQuery) {
+  const query = searchQuery.trim().toLocaleLowerCase()
+  if (!query) return true
+
+  const searchableFields = [
+    match.name,
+    match.role,
+    match.type,
+    match.face,
+    match.character,
+    match.overall,
+    match.explanation,
+    ...(match.interests || []),
+    ...(match.sharedTraits || []),
+    ...(match.differentTraits || []),
+  ]
+  return searchableFields.some(value => String(value ?? '').toLocaleLowerCase().includes(query))
+}
+
+async function fetchMatchResultIds(userId, matchType) {
+  const history = await getMatches(userId)
+  const ids = {}
+  history.forEach(match => {
+    if (match.matchType === matchType && ids[match.matchedUserId] === undefined) {
+      ids[match.matchedUserId] = match.id
+    }
+  })
+  return ids
+}
+
 function Dashboard() {
   const navigate = useNavigate()
   const user = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
-  const [characterCount, setCharacterCount] = useState(0)
-  const [doubleCount, setDoubleCount] = useState(0)
-  const [savedCount, setSavedCount] = useState(0)
-  const [recentMatches, setRecentMatches] = useState([])
+  const [dashboard, setDashboard] = useState(null)
+  const [dashboardError, setDashboardError] = useState('')
+  const [savedMatches, setSavedMatches] = useState([])
 
   useEffect(() => {
     if (!user?.id) return
-    getCharacterMatches(user.id).then(matches => setCharacterCount(matches.length)).catch(() => setCharacterCount(0))
-    getDoubleMatches(user.id).then(matches => {
-      setDoubleCount(matches.length)
-      setRecentMatches(matches.slice(0, 3))
-    }).catch(() => setDoubleCount(0))
-    getSavedMatches(user.id).then(matches => setSavedCount(matches.length)).catch(() => setSavedCount(0))
+    getDashboard(user.id)
+      .then(setDashboard)
+      .catch(() => setDashboardError('Unable to load dashboard data.'))
+    getSavedMatches(user.id)
+      .then(setSavedMatches)
+      .catch(() => setDashboardError('Unable to load saved matches.'))
   }, [user?.id])
+
+  async function toggleSavedMatch(matchResultId) {
+    const currentSavedMatches = await getSavedMatches(user.id)
+    const saved = currentSavedMatches.find(item => item.match.id === matchResultId)
+    if (saved) {
+      await removeSavedMatch(user.id, saved.id)
+      setSavedMatches(currentSavedMatches.filter(item => item.id !== saved.id))
+      setDashboard(current => current && ({
+        ...current,
+        savedMatchCount: Math.max(0, current.savedMatchCount - 1),
+      }))
+    } else {
+      const savedMatch = await saveMatch(user.id, matchResultId)
+      setSavedMatches([...currentSavedMatches, savedMatch])
+      setDashboard(current => current && ({
+        ...current,
+        savedMatchCount: current.savedMatchCount + 1,
+      }))
+    }
+  }
 
   return (
     <div className="dashboard-page">
-      <div className="page-heading"><div><p>MONDAY, DECEMBER 14</p><h1>Welcome back!</h1></div><Button onClick={() => navigate('/face-matches')}><Sparkles size={18} /> Find matches</Button></div>
+      <div className="page-heading"><div><p>{dashboard?.dateLabel || ''}</p><h1>Welcome back{dashboard?.displayName ? `, ${dashboard.displayName}` : ''}!</h1></div><Button onClick={() => navigate('/face-matches')}><Sparkles size={18} /> Find matches</Button></div>
+      {dashboardError && <div className="form-error" role="alert">{dashboardError}</div>}
       <section className="stats-grid">
-        <StatCard icon={ScanFace} label="Face matches" value="0" />
-        <StatCard icon={Brain} label="Character matches" value={characterCount} />
-        <StatCard icon={Sparkles} label="Double matches" value={doubleCount} />
-        <StatCard icon={Heart} label="Saved matches" value={savedCount} />
+        <StatCard icon={ScanFace} label="Face matches" value={dashboard?.faceMatchCount ?? '—'} />
+        <StatCard icon={Brain} label="Character matches" value={dashboard?.characterMatchCount ?? '—'} />
+        <StatCard icon={Sparkles} label="Double matches" value={dashboard?.doubleMatchCount ?? '—'} />
+        <StatCard icon={Heart} label="Saved matches" value={dashboard?.savedMatchCount ?? '—'} />
       </section>
       <section className="dashboard-grid">
         <article className="panel digital-twin-panel">
           <div className="panel-heading"><div><p>MY DIGITAL TWIN</p><h2>Closest overall match</h2></div><Button variant="secondary" onClick={() => navigate('/double-matches')}>View all</Button></div>
-          {recentMatches.length > 0 ? (
+          {dashboard?.bestMatch ? (
             <div className="twin-preview">
-              <Avatar name={recentMatches[0].displayName} color="#f0a0cf" size={92} />
-              <div><span className="best-match">BEST MATCH</span><h3>{recentMatches[0].displayName}</h3><p>{recentMatches[0].sharedInterests?.join(' • ') || 'TwinSpace member'}</p></div>
-              <div className="overall-ring">{Math.round(recentMatches[0].overallScore)}%</div>
+              <Avatar name={dashboard.bestMatch.displayName} color="#f0a0cf" size={92} />
+              <div><span className="best-match">BEST MATCH</span><h3>{dashboard.bestMatch.displayName}</h3><p>TwinSpace member</p></div>
+              <div className="overall-ring">{Math.round(dashboard.bestMatch.overallScore)}%</div>
             </div>
           ) : (
-            <div className="twin-preview"><div><h3>No digital twin yet</h3><p>Complete the quiz to calculate an overall match.</p></div></div>
+            <div className="twin-preview"><div><h3>No digital twin yet</h3><p>Grant face consent, upload a face photo, and complete the quiz to calculate a double match.</p></div></div>
           )}
         </article>
         <article className="panel completion-panel">
-          <div className="panel-heading"><div><p>PROFILE</p><h2>Completion</h2></div><strong>75%</strong></div>
-          <div className="completion-bar"><span /></div>
-          <p>Complete your character quiz to improve match accuracy.</p>
+          <div className="panel-heading"><div><p>PROFILE</p><h2>Completion</h2></div><strong>{dashboard?.profileCompletionPercent ?? '—'}{dashboard ? '%' : ''}</strong></div>
+          <div className="completion-bar"><span style={{ width: `${dashboard?.profileCompletionPercent ?? 0}%` }} /></div>
+          <p>Complete your profile and personality quiz to improve match accuracy.</p>
           <Button variant="secondary" onClick={() => navigate('/character-matches')}>Continue quiz</Button>
         </article>
       </section>
       <section>
         <div className="panel-heading recent-heading"><div><p>DISCOVER</p><h2>Recent matches</h2></div></div>
-        {recentMatches.length === 0 ? (
+        {!dashboard?.recentMatches?.length ? (
           <section className="panel upload-panel">
             <h3>No recent matches yet</h3>
-            <p className="match-explanation">Complete the personality quiz to generate character matches.</p>
+            <p className="match-explanation">Double-match history appears after you have consented to face matching, uploaded a face photo, and completed the personality quiz.</p>
           </section>
         ) : (
           <div className="match-grid">
-            {recentMatches.map(match => (
+            {dashboard.recentMatches.map(match => (
               <MatchCard
-                key={match.matchedUserId}
+                key={`${match.matchedUserId}-${match.createdAt}`}
                 match={{
                   id: match.matchedUserId,
                   name: match.displayName,
@@ -415,6 +545,9 @@ function Dashboard() {
                   interests: match.sharedInterests || [],
                   color: '#9568ff',
                 }}
+                matchResultId={match.matchId}
+                saved={savedMatches.some(saved => saved.match.id === match.matchId)}
+                onSave={toggleSavedMatch}
               />
             ))}
           </div>
@@ -425,75 +558,300 @@ function Dashboard() {
 }
 
 function MatchPage({ type }) {
+  const { photo, selectPhoto, clearPhoto } = useContext(FacePhotoContext)
   const isFace = type === 'face'
   const isCharacter = type === 'character'
   const title = isFace ? 'Find Your Look-Alike' : isCharacter ? 'Discover Your Character Match' : 'Your Double Match'
-  const [saved, setSaved] = useState(() => JSON.parse(localStorage.getItem('twinspace_saved') || '[]'))
+  const [searchParams] = useSearchParams()
+  const searchQuery = searchParams.get('search') || ''
+  const [saved, setSaved] = useState([])
   const [apiMatches, setApiMatches] = useState([])
+  const [matchResultIds, setMatchResultIds] = useState({})
+  const [saveError, setSaveError] = useState('')
   const [matchError, setMatchError] = useState('')
-  const [photoPreview, setPhotoPreview] = useState('')
   const [hasConsent, setHasConsent] = useState(false)
+  const [consentLoading, setConsentLoading] = useState(isFace)
+  const [consentSaving, setConsentSaving] = useState(false)
+  const [photoSaving, setPhotoSaving] = useState(false)
+  const [isMatching, setIsMatching] = useState(false)
+  const [hasSearched, setHasSearched] = useState(false)
+  const lastCalculationKey = useRef('')
   const user = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
+  const selectedPhoto = photo?.ownerId === user?.id ? photo : null
+  const selectedFile = selectedPhoto?.file || null
+  const photoPreview = selectedPhoto?.previewUrl || ''
+
   useEffect(() => {
-    if (!user?.id || isFace) return
-    const loader = isCharacter ? getCharacterMatches : getDoubleMatches
+    if (!user?.id) return
+    getSavedMatches(user.id)
+      .then(matches => setSaved(matches.map(match => match.match.id)))
+      .catch(() => setSaveError('Unable to load saved match status.'))
+  }, [user?.id])
+
+  useEffect(() => {
+    if (!user?.id || !isFace) return
+    let active = true
+    getFaceConsent(user.id)
+      .then(async consent => {
+        if (!active) return
+        setHasConsent(Boolean(consent.granted))
+        if (consent.granted) {
+          try {
+            const savedPhoto = await getFacePhoto(user.id)
+            if (active) {
+              const extension = savedPhoto.blob.type === 'image/png'
+                ? 'png'
+                : savedPhoto.blob.type === 'image/webp' ? 'webp' : 'jpg'
+              const file = new File([savedPhoto.blob], `saved-face-photo.${extension}`, {
+                type: savedPhoto.blob.type,
+              })
+              selectPhoto(user.id, file, savedPhoto.photoId)
+            }
+          } catch (error) {
+            if (active && error.response?.status !== 404) {
+              setMatchError(error.response?.data?.message || 'Unable to load your saved face photo.')
+            }
+          }
+        }
+      })
+      .catch(() => {
+        if (active) setMatchError('Unable to load face matching consent.')
+      })
+      .finally(() => {
+        if (active) setConsentLoading(false)
+      })
+    return () => { active = false }
+  }, [isFace, selectPhoto, user?.id])
+
+  useEffect(() => {
+    if (isFace || !user?.id) return
+    const calculationKey = `${user.id}:${type}`
+    if (lastCalculationKey.current === calculationKey) return
+    lastCalculationKey.current = calculationKey
+    const loader = isCharacter ? calculateCharacterMatches : calculateDoubleMatches
     loader(user.id)
-      .then(setApiMatches)
-      .catch(() => setMatchError('Unable to load matching results.'))
-  }, [isFace, isCharacter, user?.id])
-  function toggleSave(id) {
-    setSaved(current => {
-      const next = current.includes(id) ? current.filter(item => item !== id) : [...current, id]
-      localStorage.setItem('twinspace_saved', JSON.stringify(next))
-      return next
-    })
+      .then(async matches => {
+        setApiMatches(matches)
+        try {
+          setMatchResultIds(await fetchMatchResultIds(user.id, type.toUpperCase()))
+        } catch {
+          setSaveError('Unable to load saved match controls.')
+        }
+      })
+      .catch(() => {
+        lastCalculationKey.current = ''
+        setMatchError('Unable to load matching results.')
+      })
+  }, [isFace, isCharacter, type, user?.id])
+
+  async function handleConsentChange(event) {
+    const granted = event.target.checked
+    setConsentSaving(true)
+    setMatchError('')
+    try {
+      const consent = await updateFaceConsent(user.id, granted, 'v2')
+      setHasConsent(Boolean(consent.granted))
+      if (!consent.granted) {
+        clearPhoto(user.id)
+        setApiMatches([])
+        setMatchResultIds({})
+        setSaved([])
+        setHasSearched(false)
+      }
+    } catch {
+      setMatchError('Unable to update face matching consent.')
+    } finally {
+      setConsentSaving(false)
+    }
   }
+
+  async function handlePhotoSelect(event) {
+    const file = event.target.files?.[0]
+    setMatchError('')
+    setApiMatches([])
+    setHasSearched(false)
+    if (!file) {
+      clearPhoto(user.id)
+      return
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setMatchError('Choose a JPEG, PNG or WebP image.')
+      event.target.value = ''
+      clearPhoto(user.id)
+      return
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setMatchError('Image exceeds the 10 MB limit.')
+      event.target.value = ''
+      clearPhoto(user.id)
+      return
+    }
+    selectPhoto(user.id, file)
+    setPhotoSaving(true)
+    try {
+      const savedPhoto = await saveFacePhoto(user.id, file)
+      selectPhoto(user.id, file, savedPhoto.id)
+    } catch (error) {
+      setMatchError(error.response?.data?.message
+        ? `Photo selected but not saved: ${error.response.data.message}`
+        : 'Photo selected but could not be saved.')
+    } finally {
+      setPhotoSaving(false)
+    }
+  }
+
+  async function handleFindFaceMatches() {
+    setIsMatching(true)
+    setMatchError('')
+    try {
+      const matches = await findFaceMatches(user.id, selectedFile)
+      setApiMatches(matches)
+      setHasSearched(true)
+      if (!selectedPhoto?.photoId) {
+        try {
+          const savedPhoto = await saveFacePhoto(user.id, selectedFile)
+          selectPhoto(user.id, selectedFile, savedPhoto.id)
+        } catch (error) {
+          setMatchError(error.response?.data?.message
+            ? `Matches were found, but the photo could not be saved: ${error.response.data.message}`
+            : 'Matches were found, but the photo could not be saved.')
+        }
+      }
+      try {
+        setMatchResultIds(await fetchMatchResultIds(user.id, type.toUpperCase()))
+      } catch {
+        setSaveError('Unable to load saved match controls.')
+      }
+    } catch (error) {
+      setMatchError(error.response?.data?.message
+        || 'Unable to process this photo. Check that it contains one clear face and try again.')
+    } finally {
+      setIsMatching(false)
+    }
+  }
+
+  async function handleDeleteSavedPhoto() {
+    if (!selectedPhoto?.photoId) return
+    setMatchError('')
+    try {
+      await deleteFacePhoto(user.id, selectedPhoto.photoId)
+      clearPhoto(user.id)
+      setApiMatches([])
+      setMatchResultIds({})
+      setHasSearched(false)
+    } catch (error) {
+      setMatchError(error.response?.data?.message || 'Unable to delete the saved face photo.')
+    }
+  }
+
+  async function toggleSave(matchResultId) {
+    const savedMatch = (await getSavedMatches(user.id))
+      .find(match => match.match.id === matchResultId)
+    if (savedMatch) {
+      await removeSavedMatch(user.id, savedMatch.id)
+      setSaved(current => current.filter(id => id !== matchResultId))
+    } else {
+      await saveMatch(user.id, matchResultId)
+      setSaved(current => current.includes(matchResultId) ? current : [...current, matchResultId])
+    }
+  }
+  const faceMatches = apiMatches.map(match => ({
+    type,
+    id: match.matchedUserId,
+    name: match.displayName,
+    role: 'TwinSpace member',
+    face: match.similarityScore,
+    character: null,
+    overall: match.similarityScore,
+    interests: [],
+    matchResultId: matchResultIds[match.matchedUserId],
+    color: '#9568ff',
+  }))
+  const displayMatches = isFace ? faceMatches : apiMatches.map(match => ({
+    type,
+    id: match.matchedUserId,
+    name: match.displayName,
+    role: 'TwinSpace member',
+    face: match.faceScore ?? null,
+    character: match.characterScore,
+    overall: match.overallScore ?? match.characterScore,
+    interests: match.sharedInterests || [],
+    sharedTraits: match.sharedTraits || [],
+    differentTraits: match.differentTraits || [],
+    matchResultId: matchResultIds[match.matchedUserId],
+    color: '#9568ff',
+  }))
+  const filteredMatches = displayMatches.filter(match => matchesSearch(match, searchQuery))
+
   return (
     <div className="match-page">
-      <div className="page-heading"><div><p>DEMO MATCHES</p><h1>{title}</h1></div></div>
+      <div className="page-heading"><div><p>{isFace ? 'FACE MATCHES' : 'MATCH DISCOVERY'}</p><h1>{title}</h1></div></div>
       {isFace && (
         <article className="upload-panel">
           <div className="upload-zone">
             {photoPreview
               ? <img src={photoPreview} alt="Selected face preview" className="photo-preview" />
-              : <><Upload /><h3>Upload a clear, front-facing photo</h3><p>JPEG or PNG • Maximum 10 MB • One person in the image</p></>}
+              : <><Upload /><h3>Upload a clear, front-facing photo</h3><p>JPEG, PNG or WebP • Maximum 10 MB • One person in the image</p></>}
             <label className="btn btn-secondary upload-label">
               Choose photo
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                onChange={event => setPhotoPreview(event.target.files?.[0] ? URL.createObjectURL(event.target.files[0]) : '')}
+                disabled={!hasConsent || consentLoading || consentSaving || photoSaving || Boolean(selectedPhoto?.photoId)}
+                onChange={handlePhotoSelect}
               />
             </label>
+            {selectedPhoto?.photoId && (
+              <Button type="button" variant="secondary" onClick={handleDeleteSavedPhoto}>
+                Delete saved photo
+              </Button>
+            )}
           </div>
-          <label className="check-label consent-check"><input type="checkbox" checked={hasConsent} onChange={event => setHasConsent(event.target.checked)} /> I consent to temporary face processing for similarity matching.</label>
+          <label className="check-label consent-check">
+            <input
+              type="checkbox"
+              aria-label="I consent to face processing"
+              checked={hasConsent}
+              disabled={consentLoading || consentSaving}
+              onChange={handleConsentChange}
+            />
+            I consent to face processing for similarity matching.
+          </label>
           <Button
             type="button"
-            disabled={!photoPreview || !hasConsent}
-            onClick={() => setMatchError('Face processing will start after the FastAPI integration is available.')}
+            disabled={!selectedFile || !hasConsent || consentLoading || consentSaving || photoSaving || isMatching}
+            onClick={handleFindFaceMatches}
           >
-            Find My Look-Alike
+            {photoSaving ? 'Saving photo...' : isMatching ? 'Finding matches...' : 'Find My Look-Alike'}
           </Button>
-          <p className="face-disclaimer">Face matching estimates visual resemblance only. It does not identify a person or prove a relationship.</p>
+          <p className="face-disclaimer">
+            Your photo is stored encrypted after upload while face consent is active. Delete it here at any time; withdrawing consent deletes the photo and face embedding.
+            Face matching estimates visual resemblance only and does not identify a person or prove a relationship.
+          </p>
         </article>
       )}
       {matchError && <div className="form-error" role="alert">{matchError}</div>}
+      {saveError && <div className="form-error" role="alert">{saveError}</div>}
       <div className="match-grid">
-        {(isFace ? demoMatches : apiMatches.map(match => ({
-          id: match.matchedUserId,
-          name: match.displayName,
-          role: 'TwinSpace member',
-          face: match.faceScore ?? null,
-          character: match.characterScore,
-          overall: match.overallScore ?? match.characterScore,
-          interests: match.sharedInterests || [],
-          sharedTraits: match.sharedTraits || [],
-          differentTraits: match.differentTraits || [],
-          color: '#9568ff',
-        }))).map(match => (
-          <MatchCard key={match.id} match={match} type={type} saved={saved.includes(match.id)} onSave={toggleSave} />
+        {filteredMatches.map(match => (
+          <MatchCard key={match.id} match={match} matchResultId={match.matchResultId} type={type} saved={saved.includes(match.matchResultId)} onSave={toggleSave} />
         ))}
       </div>
+      {searchQuery && filteredMatches.length === 0 && (
+        <p className="match-explanation" role="status">
+          No matches found for "{searchQuery}". Try another name or interest.
+        </p>
+      )}
+      {!searchQuery && isFace && hasSearched && !isMatching && !matchError && displayMatches.length === 0 && (
+        <p className="match-explanation">No consenting, discoverable face matches are available yet.</p>
+      )}
+      {!searchQuery && !isFace && !matchError && displayMatches.length === 0 && (
+        <p className="match-explanation">
+          {isCharacter
+            ? 'Complete more personality questions to find character matches.'
+            : 'Double matches require active face consent and embeddings for both users, plus overlapping quiz answers.'}
+        </p>
+      )}
     </div>
   )
 }
@@ -644,7 +1002,7 @@ function SettingsPage() {
   const [profileLoading, setProfileLoading] = useState(hasUserId)
   const [visibilitySaving, setVisibilitySaving] = useState(false)
   const [profileError, setProfileError] = useState(hasUserId ? '' : 'Unable to identify the signed-in user.')
-  const consentVersion = 'v1'
+  const consentVersion = 'v2'
 
   useEffect(() => {
     let active = true
@@ -725,7 +1083,7 @@ function SettingsPage() {
         <section className="settings-section panel">
           <h2><ShieldCheck /> Face privacy</h2>
           <label className="toggle-row">
-            <div><strong>Face matching consent</strong><p>Face processing is not connected yet. This setting records your preference; no photo is uploaded or analyzed.</p></div>
+            <div><strong>Face matching consent</strong><p>After upload, your photo is stored encrypted while consent is active. You may delete the photo at any time; withdrawing consent deletes it, the encrypted face embedding and related face and double-match data.</p></div>
             <input type="checkbox" aria-label="Face matching consent" checked={consent} disabled={consentLoading || consentSaving} onChange={changeConsent} />
           </label>
           {consentLoading && <p role="status">Loading consent...</p>}
@@ -752,7 +1110,7 @@ function SettingsPage() {
         <section className="settings-section panel">
           <h2><Settings /> Data &amp; account</h2>
           <h3>Photos and face data</h3>
-          <p>Photo upload, storage, and deletion are not connected yet. Choosing a photo on the match page only shows a local preview.</p>
+          <p>Face photos are stored encrypted after upload while face consent is active. You can delete the saved photo from Face Matches; withdrawing consent deletes the photo, encrypted face embedding and related face and double-match data.</p>
           <h3>Account controls</h3>
           <p>Password changes and account deletion are not available yet.</p>
         </section>
@@ -886,6 +1244,8 @@ function PersonalityQuizPage() {
 function SavedMatchesPage() {
   const [matches, setMatches] = useState([])
   const [error, setError] = useState('')
+  const [searchParams] = useSearchParams()
+  const searchQuery = searchParams.get('search') || ''
   const user = JSON.parse(localStorage.getItem('twinspace_user') || 'null')
 
   useEffect(() => {
@@ -893,6 +1253,15 @@ function SavedMatchesPage() {
       getSavedMatches(user.id).then(setMatches).catch(() => setError('Unable to load saved matches.'))
     }
   }, [user?.id])
+
+  const filteredMatches = matches.filter(saved => matchesSearch({
+    name: saved.match.matchedUserDisplayName || `User ${saved.match.matchedUserId}`,
+    role: 'TwinSpace member',
+    type: saved.match.matchType,
+    face: saved.match.faceScore,
+    character: saved.match.characterScore,
+    overall: saved.match.overallScore,
+  }, searchQuery))
 
   return (
     <div className="match-page">
@@ -904,13 +1273,18 @@ function SavedMatchesPage() {
           <p className="match-explanation">Profiles you save will appear here.</p>
         </section>
       )}
+      {searchQuery && matches.length > 0 && filteredMatches.length === 0 && (
+        <p className="match-explanation" role="status">
+          No saved matches found for "{searchQuery}". Try another name or match type.
+        </p>
+      )}
       <div className="match-grid">
-        {matches.map(saved => (
+        {filteredMatches.map(saved => (
           <MatchCard
             key={saved.id}
             match={{
               id: saved.match.matchedUserId,
-              name: `User ${saved.match.matchedUserId}`,
+              name: saved.match.matchedUserDisplayName || `User ${saved.match.matchedUserId}`,
               role: 'TwinSpace member',
               face: saved.match.faceScore,
               character: saved.match.characterScore,
@@ -918,7 +1292,13 @@ function SavedMatchesPage() {
               interests: [],
               color: '#9568ff',
             }}
+            matchResultId={saved.match.id}
+            type={(saved.match.matchType || 'DOUBLE').toLowerCase()}
             saved
+            onSave={async () => {
+              await removeSavedMatch(user.id, saved.id)
+              setMatches(current => current.filter(match => match.id !== saved.id))
+            }}
           />
         ))}
       </div>
@@ -967,7 +1347,8 @@ function App() {
   }, [])
   return (
     <BrowserRouter>
-      <Routes>
+      <FacePhotoProvider>
+       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<AuthLayout mode="login" />} />
         <Route path="/register" element={<AuthLayout mode="register" />} />
@@ -981,7 +1362,8 @@ function App() {
         <Route path="/profile" element={<ProtectedRoute><AppLayout><ProfilePage /></AppLayout></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><AppLayout><SettingsPage /></AppLayout></ProtectedRoute>} />
         <Route path="*" element={<NotFound />} />
-      </Routes>
+       </Routes>
+      </FacePhotoProvider>
     </BrowserRouter>
   )
 }

@@ -6,6 +6,8 @@ import java.time.Instant;
 @Entity
 @Table(name = "face_consents")
 public class FaceConsent extends BaseEntity {
+    public static final String CURRENT_VERSION = "v2";
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;

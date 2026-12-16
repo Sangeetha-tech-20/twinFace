@@ -1,0 +1,63 @@
+batch: Phase 7
+status: verified
+required_endpoints: []
+endpoint_probes:
+  - method: GET
+    path: /health
+    status: 200
+    result: PASS
+  - method: POST
+    path: /similarity
+    status: 200
+    result: PASS
+  - method: POST
+    path: /validate
+    status: 422
+    result: PASS - blank image correctly rejected
+  - method: POST
+    path: /embeddings
+    status: 200
+    result: PASS - supplied face image produced a 128-dimensional SFace embedding
+  - method: GET
+    path: /api/health
+    status: 200
+    result: PASS - Spring Boot started against MySQL and remained available during integration
+  - method: POST
+    path: /api/users/{userId}/face-matches
+    status: 200
+    result: PASS - authenticated candidate/requester uploads returned safe match data
+  - method: DELETE
+    path: /api/users/{userId}/face-consent
+    status: 200
+    result: PASS - withdrawal erased encrypted vector and excluded the candidate
+api_tests:
+  - flow: consent/auth/owner gates, real inference, encrypted persistence, withdrawal erasure and candidate exclusion
+    result: PASS - temporary test accounts and rows cleaned up
+maven:
+  total_tests: 30
+  failures: 0
+  errors: 0
+  skipped: 0
+  result: PASS
+fastapi:
+  total_tests: 11
+  failures: 0
+  result: PASS
+frontend:
+  total_tests: 8
+  failures: 0
+  lint: PASS
+  build: PASS
+database:
+  migration_version: 3
+  result: PASS - applied and validated on local MySQL 8.0.45; Hibernate schema validation passed
+integration:
+  result: PASS
+  spring_to_fastapi: PASS - HTTP/1.1 client completed live upload and similarity calls
+  encrypted_persistence: PASS - two active non-empty encrypted vectors verified in MySQL
+  withdrawal_erasure: PASS - withdrawn candidate vector became inactive and encrypted bytes were nulled
+  candidate_exclusion: PASS - withdrawn candidate absent from subsequent match response
+  cleanup: PASS - temporary users and dependent rows removed
+warnings:
+  - severity: MEDIUM
+    message: The frontend test mocks its API calls; a real browser-to-backend face flow remains unverified.

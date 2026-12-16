@@ -63,8 +63,8 @@ Status: Completed and verified
 
 - Registration and login use the Spring Boot API and JWT access tokens.
 - Match profiles are synthetic demo profiles and are labeled in the matching pages.
-- Saved matches persist in browser local storage.
-- Matching profile data and saved-match persistence remain partially demo-backed.
+- Match results and saved matches are persisted through the Spring Boot API and MySQL.
+- Public-profile viewing, notifications, and block/report controls remain incomplete in the frontend.
 
 ## Phase 3: Backend APIs and MySQL Database
 
@@ -141,8 +141,9 @@ Status: Core profile and consent features completed and verified
 
 ### Remaining Privacy Work
 
-- Face processing is not connected to the app yet; consent is recorded, but no photo is uploaded or analyzed.
-- Photo selection is a local preview; actual upload, private file storage, and file/embedding deletion need a storage integration.
+- Face-photo upload and similarity matching are connected through the authenticated Spring API and local FastAPI service.
+- Original photos are processed transiently and discarded; encrypted embeddings are erased when consent is withdrawn.
+- Private photo uploads and persistent photo storage are not implemented.
 - Friends-only matching stays unavailable until friend relationships are implemented.
 - Password changes and account deletion are not yet available.
 
@@ -159,10 +160,55 @@ Status: Completed and verified
 - Maven tests: 20 passed, 0 failures; frontend tests: 7 passed; lint and production build passed.
 - Real MySQL verification confirmed 15 questions, answer save/read, weighted matching, preference explanations, and cleanup of temporary users.
 
-## Phases 7-12
+## Phase 7: FastAPI Face Similarity
 
-- Character and double-match similarity services are implemented.
-- Saved matches, admin overview and profile API foundations are implemented.
-- YuNet and SFace face models are downloaded locally and license documentation is present.
-- FastAPI validation, embedding and similarity endpoints are implemented.
-- Real MySQL credentials and end-to-end browser deployment remain environment-specific verification items.
+Status: Completed and verified
+
+- The authenticated face-matches API enforces persisted consent, 10 MB image bounds, and JPEG/PNG/WebP input.
+- Spring sends uploads to FastAPI using a required service key; the browser never receives that key or an embedding.
+- The original image is not persisted. Embeddings are encrypted with AES-256-GCM in MySQL.
+- Face matching includes only active, eligible-profile users with current consent and excludes either-direction blocks.
+- Withdrawing consent erases the encrypted vector and identifying hash; upload/withdrawal operations are serialized to prevent a revoked embedding from being stored.
+- Flyway V3 adds encrypted vector storage, an active-vector constraint and an active lookup index; V3 was applied and validated on local MySQL.
+- FastAPI auth, image bounds, face-count validation and similarity input validation are covered by tests.
+- Backend tests: 30 passed; FastAPI tests: 11 passed; frontend tests: 8 passed; frontend lint and production build passed.
+- The user-provided `backend/test-images/demo-face.png` passed live YuNet/SFace inference and returned a 128-dimensional SFace 2021dec embedding.
+- Live Spring → FastAPI → MySQL upload/match flow passed with two eligible consenting test users. The response contained match data without embedding, vector, hash or storage-key fields.
+- MySQL verification confirmed active encrypted vectors were persisted. Withdrawing candidate consent deactivated the vector, nulled encrypted bytes, and removed the candidate from subsequent results.
+- Consent, authentication and cross-user restrictions returned expected HTTP 400, 401 and 403 responses. Temporary test records were cleaned up.
+- The encrypted-vector mapping now matches MySQL's `LONGVARBINARY` JDBC type; the applied Flyway V3 migration remains unchanged.
+- Spring Boot started against MySQL, validated Hibernate schema V3, and returned HTTP 200 from `/api/health`; FastAPI `/health` returned HTTP 200.
+- The initial 503 was caused by the JDK client attempting a cleartext HTTP/2 upgrade that Uvicorn rejected. The AI client now explicitly uses HTTP/1.1; the full flow passes.
+
+### Phase 7 Verification Gate
+
+- Core runtime verification gate passed. A live React-to-Spring-to-FastAPI face flow was verified using two synthetic test images and disposable accounts.
+- Phase 8 may proceed.
+
+## Phase 8: Double Match & Dashboard
+
+Status: Core verification complete; browser-to-MySQL flows verified; deployment gaps remain
+
+- Double matching now calculates scores from stored encrypted embeddings and weighted personality answers using the configured 40/60 weights.
+- Results require an active face embedding and current face consent for both users; candidates without face data are excluded rather than assigned a misleading fallback score.
+- Face uploads, character-match calculations and double-match calculations are persisted as match history and returned through the existing match-history API.
+- Withdrawing face consent erases the embedding and removes related face/double history and saved links, while character-only history is retained.
+- Added an authenticated dashboard endpoint with live face/character/double/saved counts, the highest-scoring double match, recent double-match history and a dynamic date label.
+- Corrected the dashboard's digital-twin selection so a lower-scoring recent row cannot displace the highest overall match.
+- Connected match-card save/remove actions to the backend saved-match API and displayed the stored matched-user name.
+- Corrected privacy-settings copy to accurately describe transient photo processing, encrypted embeddings and consent withdrawal.
+- Disabled the misleading public-profile button; public-profile viewing is not implemented.
+- Profile completion is computed from display name and profile fields plus quiz progress, with profile and quiz completion weighted equally.
+- The frontend dashboard consumes the API values; match pages record calculations and explain the face-consent/embedding requirement for double matches.
+- Backend tests: 32 passed; frontend tests: 13 passed; frontend lint and production build passed.
+- FastAPI tests: 11 passed. The frontend standalone runtime plan passed all four assertions: tests, lint, production build and Vite home route (HTTP 200).
+- Actual browser testing confirmed registration/login, profile/visibility persistence, quiz completion/editing, synthetic uploads, face and character matches, exact 40/60 double scoring, dashboard counts, save/remove persistence, logout/login history persistence, cross-account 403 responses, and consent-withdrawal erasure.
+- Consent withdrawal returned HTTP 200; it removed the withdrawn user's embedding and FACE/DOUBLE history while retaining CHARACTER history. Upload controls stayed disabled and the API rejected further matching without consent.
+- A dashboard ranking regression and browser-only saved-match persistence bug were found and fixed; the saved-match flow was retested against MySQL-backed endpoints.
+- Current health probes returned HTTP 200 for FastAPI and Spring Boot; the local MySQL port is reachable.
+- Mobile layout showed no horizontal overflow at 390 px and mobile navigation to settings worked.
+- Block/report controls and persisted notifications are not implemented in the frontend; public-profile viewing is disabled rather than sending users to their own profile.
+- The default shell's MySQL datasource variable overrides test H2 configuration; the full backend suite passed with temporary H2 settings scoped to the test process.
+- Two disposable test accounts remain; no accounts or production data were deleted. Both accounts' consent is withdrawn; aggregate MySQL checks confirmed zero active test embeddings, encrypted vectors, undeleted hashes, or saved links. Account A's password was reset to a one-time value that was not retained or disclosed.
+- Deployment is not recommended until the remaining frontend gaps are addressed.
+- Final follow-up: the login/register decorative orbit caused horizontal overflow at 768px; clipping the auth visual fixed it. Browser checks at 320–1280px, all 13 frontend tests, lint, and production build passed. Spring Boot was unavailable after the approved single retry (no active debug session, no listener on 8080, and no startup logs); therefore no further account, consent, or upload changes were made, and a fresh browser-to-MySQL run remains blocked.

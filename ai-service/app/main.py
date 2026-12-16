@@ -1,34 +1,64 @@
 import os
 import io
+import secrets
 from pathlib import Path
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
-from PIL import Image
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from PIL import Image, UnidentifiedImageError
 
 app = FastAPI(
     title="TwinSpace AI Face Service",
     version="0.1.0",
 )
 
-SERVICE_API_KEY = os.getenv("AI_SERVICE_API_KEY", "")
-MODELS_DIR = Path(os.getenv("FACE_MODELS_DIR", "models"))
+MODELS_DIR = Path(os.getenv("FACE_MODELS_DIR", str(Path(__file__).resolve().parents[1] / "models")))
 DETECTOR_PATH = MODELS_DIR / "face_detection_yunet_2023mar.onnx"
 RECOGNIZER_PATH = MODELS_DIR / "face_recognition_sface_2021dec.onnx"
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_PIXELS = 20_000_000
 SUPPORTED_TYPES = {"image/jpeg", "image/png", "image/webp"}
+MODEL_NAME = "SFace"
+MODEL_VERSION = "2021dec"
 
 
-def verify_service_key(x_api_key: str | None):
-    if SERVICE_API_KEY and x_api_key != SERVICE_API_KEY:
+class SimilarityRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    embeddingA: list[float] = Field(min_length=1, max_length=512)
+    embeddingB: list[float] = Field(min_length=1, max_length=512)
+
+    @model_validator(mode="after")
+    def validate_embeddings(self):
+        if len(self.embeddingA) != len(self.embeddingB):
+            raise ValueError("Embeddings must have matching dimensions.")
+        if not any(self.embeddingA) or not any(self.embeddingB):
+            raise ValueError("Embeddings must not be zero vectors.")
+        return self
+
+
+def verify_service_key(x_api_key: str | None = Header(default=None)) -> None:
+    service_key = os.getenv("AI_SERVICE_API_KEY")
+    if not service_key or not service_key.strip():
+        raise HTTPException(status_code=503, detail="AI service authentication is not configured.")
+    if not x_api_key or not secrets.compare_digest(
+        x_api_key.encode("utf-8"), service_key.encode("utf-8")
+    ):
         raise HTTPException(status_code=401, detail="Invalid AI service API key.")
 
 
 def decode_image(contents: bytes):
     try:
-        image = Image.open(io.BytesIO(contents)).convert("RGB")
-    except Exception as exc:
+        with Image.open(io.BytesIO(contents)) as decoded:
+            if decoded.width * decoded.height > MAX_IMAGE_PIXELS:
+                raise HTTPException(status_code=413, detail="Image dimensions exceed the permitted limit.")
+            decoded.load()
+            image = decoded.convert("RGB")
+    except HTTPException:
+        raise
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
         raise HTTPException(status_code=400, detail="Invalid image content.") from exc
     return cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)
 
@@ -68,9 +98,8 @@ def generate_embedding(image, face):
 @app.post("/validate")
 async def validate_face(
     file: UploadFile = File(...),
-    x_api_key: str | None = Header(default=None),
+    _: None = Depends(verify_service_key),
 ):
-    verify_service_key(x_api_key)
     if file.content_type not in SUPPORTED_TYPES:
         raise HTTPException(status_code=415, detail="Supported formats: JPEG, PNG and WebP.")
     contents = await file.read(MAX_IMAGE_BYTES + 1)
@@ -84,9 +113,8 @@ async def validate_face(
 @app.post("/embeddings")
 async def create_embedding(
     file: UploadFile = File(...),
-    x_api_key: str | None = Header(default=None),
+    _: None = Depends(verify_service_key),
 ):
-    verify_service_key(x_api_key)
     if file.content_type not in SUPPORTED_TYPES:
         raise HTTPException(status_code=415, detail="Supported formats: JPEG, PNG and WebP.")
     contents = await file.read(MAX_IMAGE_BYTES + 1)
@@ -95,22 +123,29 @@ async def create_embedding(
     image = decode_image(contents)
     face = detect_one_face(image)
     embedding = generate_embedding(image, face)
-    return {"embedding": embedding.tolist()}
+    return {
+        "embedding": embedding.tolist(),
+        "modelName": MODEL_NAME,
+        "modelVersion": MODEL_VERSION,
+    }
 
 
 @app.post("/similarity")
-async def similarity(payload: dict, x_api_key: str | None = Header(default=None)):
-    verify_service_key(x_api_key)
-    first = payload.get("embeddingA")
-    second = payload.get("embeddingB")
-    if not isinstance(first, list) or not isinstance(second, list):
-        raise HTTPException(status_code=400, detail="Two embeddings are required.")
-    first_array = np.asarray(first, dtype=np.float32)
-    second_array = np.asarray(second, dtype=np.float32)
-    if first_array.shape != second_array.shape or first_array.size == 0:
-        raise HTTPException(status_code=400, detail="Embeddings must have matching dimensions.")
-    cosine = float(np.dot(first_array, second_array) /
-                   (np.linalg.norm(first_array) * np.linalg.norm(second_array)))
+async def similarity(
+    payload: SimilarityRequest,
+    _: None = Depends(verify_service_key),
+):
+    first_array = np.asarray(payload.embeddingA, dtype=np.float32)
+    second_array = np.asarray(payload.embeddingB, dtype=np.float32)
+    if not np.all(np.isfinite(first_array)) or not np.all(np.isfinite(second_array)):
+        raise HTTPException(status_code=422, detail="Embeddings must contain finite values.")
+    first_norm = np.linalg.norm(first_array)
+    second_norm = np.linalg.norm(second_array)
+    if first_norm == 0 or second_norm == 0:
+        raise HTTPException(status_code=422, detail="Embeddings must not be zero vectors.")
+    cosine = float(np.dot(first_array, second_array) / (first_norm * second_norm))
+    if not np.isfinite(cosine):
+        raise HTTPException(status_code=422, detail="Unable to calculate embedding similarity.")
     score = round(max(0.0, min(100.0, (cosine + 1.0) * 50.0)), 2)
     return {"similarityScore": score}
 

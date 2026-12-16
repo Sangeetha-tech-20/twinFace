@@ -73,3 +73,4 @@
 .detail-grid select { width:100%;min-height:48px;border:1px solid var(--border);border-radius:11px;background:rgba(37,26,61,.48);color:#fff;padding:0 14px;outline:none; }
 .detail-grid select:focus { border-color:#9568ff;box-shadow:0 0 0 3px rgba(149,104,255,.1); }
 .detail-grid select:disabled { opacity:.78; }
+.auth-visual { overflow: hidden; }

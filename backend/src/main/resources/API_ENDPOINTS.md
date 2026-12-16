@@ -23,6 +23,9 @@ Interactive API documentation:
 - `GET /api/users/{userId}/profile`
 - `POST /api/users/{userId}/photos`
 - `DELETE /api/users/{userId}/photos/{photoId}`
+- `POST /api/users/{userId}/face-photo`
+- `GET /api/users/{userId}/face-photo`
+- `DELETE /api/users/{userId}/face-photo/{photoId}`
 - `PUT /api/users/{userId}/face-consent`
 - `DELETE /api/users/{userId}/face-consent`
 - `GET /api/users/{userId}/face-consent`
@@ -53,5 +56,7 @@ Interactive API documentation:
 
 - API responses do not include password hashes.
 - API responses do not include private photo storage keys or biometric embeddings.
+- Face photos are encrypted at rest while current consent is active; explicit photo deletion or consent withdrawal removes the encrypted file.
+- Configure `FACE_PHOTO_ENCRYPTION_KEY` with a separate Base64-encoded 32-byte AES key and `FACE_PHOTO_STORAGE_PATH` with a private local directory.
 - All biometric and face-processing data must remain private.
 - Authentication is intentionally not implemented in this phase.

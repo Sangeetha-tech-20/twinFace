@@ -23,7 +23,7 @@ Status: CORE PROFILE AND CONSENT FEATURES COMPLETED AND VERIFIED
 
 ## Remaining Work
 
-- Face processing is not connected to the app; consent is persisted, but photos are not uploaded or analyzed.
-- Actual image upload, private file storage, and photo/embedding deletion require selecting and integrating a storage service. The current face-photo selection is only a local preview.
+- Phase 7 connects face-photo processing and encrypted embedding deletion. Original images are processed transiently and are not persisted.
+- Private photo uploads and persistent photo storage are not implemented.
 - Friends-only recommendations require friend relationships; those profiles are currently excluded.
 - Password change and account deletion are not implemented.

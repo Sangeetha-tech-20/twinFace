@@ -2,6 +2,7 @@ package com.twinspace.controller;
 
 import com.twinspace.dto.*;
 import com.twinspace.service.PersonalityAndMatchService;
+import com.twinspace.service.FaceMatchingService;
 import com.twinspace.service.SimilarityService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -15,10 +16,13 @@ import java.util.List;
 public class PersonalityController {
     private final PersonalityAndMatchService service;
     private final SimilarityService similarityService;
+    private final FaceMatchingService faceMatchingService;
 
-    public PersonalityController(PersonalityAndMatchService service, SimilarityService similarityService) {
+    public PersonalityController(PersonalityAndMatchService service, SimilarityService similarityService,
+                                 FaceMatchingService faceMatchingService) {
         this.service = service;
         this.similarityService = similarityService;
+        this.faceMatchingService = faceMatchingService;
     }
 
     @GetMapping("/personality/questions")
@@ -52,9 +56,21 @@ public class PersonalityController {
         return similarityService.characterMatches(userId);
     }
 
+    @PostMapping("/users/{userId}/character-matches")
+    @PreAuthorize("@userAccess.canAccess(#p0, authentication)")
+    public java.util.List<CharacterMatchResponse> calculateCharacterMatches(@PathVariable Long userId) {
+        return similarityService.calculateCharacterMatches(userId);
+    }
+
     @GetMapping("/users/{userId}/double-matches")
     @PreAuthorize("@userAccess.canAccess(#p0, authentication)")
     public java.util.List<DoubleMatchResponse> doubleMatches(@PathVariable Long userId) {
-        return similarityService.doubleMatches(userId, java.util.Map.of());
+        return similarityService.doubleMatches(userId, faceMatchingService.findStoredFaceScores(userId));
+    }
+
+    @PostMapping("/users/{userId}/double-matches")
+    @PreAuthorize("@userAccess.canAccess(#p0, authentication)")
+    public java.util.List<DoubleMatchResponse> calculateDoubleMatches(@PathVariable Long userId) {
+        return similarityService.calculateDoubleMatches(userId, faceMatchingService.findStoredFaceScores(userId));
     }
 }

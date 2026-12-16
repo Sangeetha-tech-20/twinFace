@@ -1,6 +1,7 @@
 package com.twinspace.service;
 
 import com.twinspace.domain.User;
+import com.twinspace.domain.FaceEmbedding;
 import com.twinspace.dto.UserRequest;
 import com.twinspace.dto.UserResponse;
 import com.twinspace.dto.UserProfileRequest;
@@ -9,6 +10,9 @@ import com.twinspace.exception.ConflictException;
 import com.twinspace.exception.ValidationException;
 import com.twinspace.repository.AuditLogRepository;
 import com.twinspace.repository.FaceConsentRepository;
+import com.twinspace.repository.FaceEmbeddingRepository;
+import com.twinspace.repository.MatchResultRepository;
+import com.twinspace.repository.SavedMatchRepository;
 import com.twinspace.repository.UserPhotoRepository;
 import com.twinspace.repository.UserProfileRepository;
 import com.twinspace.repository.UserRepository;
@@ -28,7 +32,11 @@ class UserServiceTest {
     private UserProfileRepository profiles;
     private UserPhotoRepository photos;
     private FaceConsentRepository consents;
+    private FaceEmbeddingRepository embeddings;
+    private MatchResultRepository matchResults;
+    private SavedMatchRepository savedMatches;
     private AuditLogRepository auditLogs;
+    private PrivatePhotoStorageService photoStorage;
     private UserService service;
 
     @BeforeEach
@@ -37,8 +45,13 @@ class UserServiceTest {
         profiles = mock(UserProfileRepository.class);
         photos = mock(UserPhotoRepository.class);
         consents = mock(FaceConsentRepository.class);
+        embeddings = mock(FaceEmbeddingRepository.class);
+        matchResults = mock(MatchResultRepository.class);
+        savedMatches = mock(SavedMatchRepository.class);
         auditLogs = mock(AuditLogRepository.class);
-        service = new UserService(users, profiles, photos, consents, auditLogs, new BCryptPasswordEncoder());
+        photoStorage = mock(PrivatePhotoStorageService.class);
+        service = new UserService(users, profiles, photos, consents, embeddings,
+            matchResults, savedMatches, auditLogs, new BCryptPasswordEncoder(), photoStorage);
     }
 
     @Test
@@ -88,5 +101,38 @@ class UserServiceTest {
         assertThrows(ValidationException.class,
             () -> service.upsertProfile(2L, request));
         verify(profiles, never()).save(any());
+    }
+
+    @Test
+    void withdrawingFaceConsentErasesStoredEmbeddingEvenWhenConsentWasAlreadyWithdrawn() {
+        User user = new User();
+        user.setId(7L);
+        FaceEmbedding embedding = new FaceEmbedding();
+        embedding.setActive(true);
+        embedding.setEncryptedVector(new byte[] { 1, 2, 3 });
+        com.twinspace.domain.FaceConsent previousConsent = new com.twinspace.domain.FaceConsent();
+        previousConsent.setGranted(false);
+        previousConsent.setConsentVersion("v1");
+        when(users.findByIdForUpdate(7L)).thenReturn(Optional.of(user));
+        when(consents.findTopByUserIdOrderByCreatedAtDescIdDesc(7L))
+            .thenReturn(Optional.of(previousConsent));
+        when(consents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(embeddings.findByUserIdAndActiveTrue(7L)).thenReturn(Optional.of(embedding));
+
+        service.setConsent(7L, false, "v2");
+
+        verify(embeddings).save(argThat(saved ->
+            !saved.isActive()
+                && saved.getEncryptedVector() == null
+                && "DELETED".equals(saved.getVectorHash())
+                && "deleted".equals(saved.getPrivateStorageKey())
+                && saved.getDeletedAt() != null));
+        verify(savedMatches).deleteFaceDerivedForUser(7L,
+            java.util.List.of(com.twinspace.domain.MatchResult.MatchType.FACE,
+                com.twinspace.domain.MatchResult.MatchType.DOUBLE));
+        verify(matchResults).deleteFaceDerivedForUser(7L,
+            java.util.List.of(com.twinspace.domain.MatchResult.MatchType.FACE,
+                com.twinspace.domain.MatchResult.MatchType.DOUBLE));
+        verify(consents).save(argThat(saved -> "v2".equals(saved.getConsentVersion()) && !saved.isGranted()));
     }
 }

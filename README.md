@@ -57,6 +57,30 @@ $rng.Dispose()
 Keep the value private and stable while tokens need to remain valid. The backend
 refuses to start if the secret is missing or too short.
 
+Face matching also requires a private service key and an independent 32-byte
+AES key. Generate them in PowerShell; do not put generated values in the
+repository:
+
+```powershell
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$serviceBytes = New-Object byte[] 32
+$encryptionBytes = New-Object byte[] 32
+$rng.GetBytes($serviceBytes)
+$rng.GetBytes($encryptionBytes)
+$env:AI_SERVICE_API_KEY = [Convert]::ToBase64String($serviceBytes)
+$env:FACE_EMBEDDING_ENCRYPTION_KEY = [Convert]::ToBase64String($encryptionBytes)
+[Environment]::SetEnvironmentVariable("AI_SERVICE_API_KEY", $env:AI_SERVICE_API_KEY, "User")
+[Environment]::SetEnvironmentVariable("FACE_EMBEDDING_ENCRYPTION_KEY", $env:FACE_EMBEDDING_ENCRYPTION_KEY, "User")
+[Array]::Clear($serviceBytes, 0, $serviceBytes.Length)
+[Array]::Clear($encryptionBytes, 0, $encryptionBytes.Length)
+$rng.Dispose()
+```
+
+Keep the encryption key stable and backed up in a secure secret manager. Losing
+or rotating it without re-encrypting the database makes stored embeddings
+unreadable. The Spring API and protected FastAPI endpoints fail closed when
+their required keys are not configured.
+
 ```powershell
 cd backend
 mvn spring-boot:run
@@ -98,5 +122,13 @@ Set the application environment variables from `.env.example` before starting Sp
 ```powershell
 cd ai-service
 & ".\.venv\Scripts\python.exe" scripts\download_models.py
-& ".\.venv\Scripts\python.exe" -m uvicorn app.main:app --reload --port 8000
+& ".\.venv\Scripts\python.exe" -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
+
+Face uploads are sent through the authenticated Spring API. The AI service
+processes each image in memory; the original photo is not stored. Only the
+embedding is persisted, encrypted with AES-256-GCM in MySQL, and erased when
+face consent is withdrawn. Face search includes only active users who both
+granted face consent and set their profile visibility to `ELIGIBLE`; blocked
+users are excluded. API responses contain similarity scores and display names,
+never embeddings or encryption data.

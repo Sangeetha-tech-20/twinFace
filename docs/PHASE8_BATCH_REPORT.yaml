@@ -1,0 +1,114 @@
+batch: Phase 8
+status: browser_verified_with_remaining_ui_gaps
+features:
+  combined_matching:
+    result: PASS
+    weighting: "40% face similarity + 60% character compatibility"
+    missing_face_data: "Candidate excluded unless both users have current consent and active embeddings"
+  match_history:
+    result: PASS
+    stored_types: [FACE, CHARACTER, DOUBLE]
+    retrieval: "GET /api/users/{userId}/matches"
+  dashboard:
+    result: PASS
+    endpoint: "GET /api/users/{userId}/dashboard"
+    fields: [faceMatchCount, characterMatchCount, doubleMatchCount, savedMatchCount, profileCompletionPercent, bestMatch, recentMatches]
+    best_match: "Fixed to select the highest overall score independently of newest history."
+  saved_matches:
+    result: PASS
+    persistence: "Match cards now call the backend save/remove APIs; records survive navigation and are returned by the saved-matches page."
+    display_name: "Saved-match responses include the matched user's display name."
+  privacy_settings:
+    result: PASS
+    consent_copy: "Updated to reflect transient photo processing, encrypted embedding retention, and erasure on withdrawal."
+  profile_view:
+    result: LIMITED
+    note: "The previous button routed to the signed-in user's own profile; it is now disabled with an availability notice because public-profile viewing is not implemented."
+  consent_withdrawal:
+    result: PASS
+    erased: [encrypted_embedding, face_history, double_history, saved_face_derived_links]
+    retained: character_history
+  notifications:
+    result: PARTIAL
+    note: "The UI only shows a static empty state; persisted notifications are not implemented."
+  block_and_report:
+    result: NOT_AVAILABLE_IN_FRONTEND
+    note: "Backend routes exist, but the React frontend has no block/report controls."
+verification:
+  backend:
+    command: "mvn test with temporary H2 test datasource environment"
+    total_tests: 32
+    failures: 0
+    errors: 0
+    result: PASS
+    environment_note: "The shell's SPRING_DATASOURCE_URL points to local MySQL and overrides test H2 settings; the suite passes when the test process explicitly uses H2."
+  fastapi:
+    command: ".venv\\Scripts\\python.exe -m pytest"
+    total_tests: 11
+    failures: 0
+    result: PASS
+  frontend:
+    tests: 13
+    lint: PASS
+    build: PASS
+  frontend_runtime:
+    validation_mode: standalone
+    assertions: 4
+    passed: 4
+    failed: 0
+    home_route_status: 200
+  live_mysql:
+    consent_auth_owner_gates: PASS
+    face_inference_and_encrypted_persistence: PASS
+    exact_weighted_score: PASS
+    candidate_without_face_data_excluded: PASS
+    match_history_and_dashboard_data: PASS
+    withdrawal_erasure_and_saved_link_cleanup: PASS
+    temporary_data_cleanup: PASS
+  current_services:
+    spring_boot_health: HTTP_200
+    fastapi_health: HTTP_200
+    mysql_tcp_3306: reachable
+  browser_to_mysql:
+    result: VERIFIED
+    exercised: [registration_login, profile_visibility, personality_quiz, face_consent, face_upload, face_matching, character_matching, double_matching, dashboard, saved_match_save_remove, logout_login_persistence, cross_user_access_denial, consent_withdrawal]
+    evidence: "Integrated browser requests traversed React, Spring Boot, FastAPI face inference, and local MySQL-backed persistence."
+  test_data:
+    accounts_created: 2
+    accounts_deleted: false
+    account_a_face_consent: withdrawn
+    account_b_face_consent: withdrawn
+    active_test_embeddings: 0
+    encrypted_test_vectors_remaining: 0
+    saved_test_links_remaining: 0
+    note: "Both synthetic embeddings and related FACE/DOUBLE history were erased. The two disposable accounts remain; Account A's password was reset to a one-time value that was not retained or disclosed."
+warnings:
+  - severity: MEDIUM
+    message: "Notifications, block/report controls, and public-profile viewing are incomplete in the frontend."
+final_verification_update:
+  date: "2026-12-15"
+  browser_ui:
+    auth_pages: PASS
+    empty_registration_validation: PASS
+    responsive_viewports: [320, 390, 760, 768, 900, 1050, 1280]
+    horizontal_overflow: PASS
+    regression_found: "At 768px, the fixed 460px decorative auth orbit overflowed the viewport."
+    fix: "Clipped the decorative .auth-visual layer in frontend/src/App.css."
+  frontend_validation:
+    tests: "13 passed, 0 failed"
+    lint: PASS
+    production_build: PASS
+  current_services:
+    frontend: HTTP_200
+    fastapi: HTTP_200
+    spring_boot: UNAVAILABLE
+    mysql_tcp_3306: reachable
+  spring_boot_startup:
+    attempts: 2
+    latest_debug_session: "No active session after the authorized retry; port 8080 is not listening."
+    application_logs: unavailable
+    next_action: "Do not retry again until an identified cause is fixed or the user explicitly requests another retry."
+  face_flow_retest:
+    status: BLOCKED
+    reason: "Spring Boot was unavailable, so no account password resets, consent changes, or new uploads were performed."
+    existing_accounts: "Two disposable accounts and their profiles remain; existing synthetic images are present and prior YuNet checks detected one face in each."

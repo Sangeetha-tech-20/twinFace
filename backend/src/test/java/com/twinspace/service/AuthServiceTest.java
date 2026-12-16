@@ -1,7 +1,6 @@
 package com.twinspace.service;
 
 import com.twinspace.domain.User;
-import com.twinspace.domain.UserProfile;
 import com.twinspace.dto.AuthRequest;
 import com.twinspace.dto.AuthResponse;
 import com.twinspace.dto.RegisterRequest;
